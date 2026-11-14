@@ -1,5 +1,5 @@
 import { createGameTest, expect } from "@izakyl/blockwright-test";
-import { input, media, type MinecraftClient, screen, tick, world } from "@izakyl/blockwright-minecraft";
+import { defineTask, input, javaTask, media, type MinecraftClient, screen, tick, world } from "@izakyl/blockwright-minecraft";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -36,6 +36,11 @@ function glVersion(version: string): [number, number] {
   if (!match) throw new Error(`unparseable GL version ${version}`);
   return [Number(match[1]), Number(match[2])];
 }
+
+const featureGlVersion = defineTask<void, string>({
+  name: "offscreen.featureGlVersion", side: "client",
+  source: javaTask({ body: "return net.neoforged.fml.loading.ImmediateWindowHandler.getGLVersion();" }),
+});
 
 function meanBrightness(image: media.RgbaImage): number {
   let total = 0;
@@ -84,6 +89,8 @@ test("a client with no display server renders, takes input, records and plays", 
     report.context = context;
     expect(context, "the agent reports which device it created the context on").toBeTruthy();
     const [major, minor] = glVersion(context!.gl);
+    expect(await client.run(featureGlVersion), "FML checks the actual render context's GL version")
+      .toBe(`${major}.${minor}`);
     expect(major > 3 || (major === 3 && minor >= 2), `the context must satisfy Minecraft's 3.2 core request, got ${context!.gl}`).toBe(true);
     expect(typeof context!.device).toBe("string");
     expect(typeof context!.software).toBe("boolean");
@@ -149,6 +156,8 @@ softwareTest("device = \"software\" renders on the software rasterizer, not on w
     expect(context!.software, "device = \"software\" must land on a software rasterizer").toBe(true);
     expect(context!.requested).toBe("software");
     const [major, minor] = glVersion(context!.gl);
+    expect(await client.run(featureGlVersion), "FML also checks the selected software context")
+      .toBe(`${major}.${minor}`);
     expect(major > 3 || (major === 3 && minor >= 2)).toBe(true);
 
     report.fps = await measureFps(client);

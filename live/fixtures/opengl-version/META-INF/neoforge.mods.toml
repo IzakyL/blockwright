@@ -1,0 +1,11 @@
+modLoader = "lowcodefml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "blockwright_gl_requirement"
+version = "1.0.0"
+displayName = "Blockwright OpenGL feature regression"
+
+[features.blockwright_gl_requirement]
+openGLVersion = "[3.2,)"
