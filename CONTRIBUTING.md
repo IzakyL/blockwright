@@ -52,14 +52,22 @@ Do not commit runtime worlds, caches, credentials, local `.env` files or generat
 archives. CI scans Git history for secrets with Gitleaks. Report vulnerabilities
 using the process in [SECURITY.md](SECURITY.md).
 
+## Forge live checks
 
-For the Linux Forge smoke tests, build the development bundle above, read and
-accept the Minecraft EULA, then run from the repository root with JDK 17 on PATH.
+Build the development bundle above. After reading and accepting the Minecraft
+EULA, run the Forge suite from the repository root with JDK 17 and FFmpeg on PATH.
+On headless Linux, install Xvfb and xauth as described in [environment setup](docs/environment.md).
 
 ```sh
 export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
-xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts --workers=1
+xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+  minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
+  sound.spec.ts cinema.spec.ts --workers=1
 ```
 
-The suites skip when `BW_FORGE_CONFIG` is unset. Point it at a Forge mod
-project's configuration to exercise the same checks with that project's mods.
+The two Forge-specific suites skip when `BW_FORGE_CONFIG` is unset. The shared
+suites then use their default NeoForge configurations. To test with your own
+mods, set `BW_FORGE_CONFIG` to the absolute path of your Forge configuration.
+Some tests assume the supplied flat world, default inventory and vanilla UI.
+Set `BW_FORGE_AGENT` to an absolute path to test a rebuilt Forge agent jar
+before assembling a new development bundle.

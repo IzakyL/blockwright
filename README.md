@@ -5,7 +5,8 @@ Use TypeScript to control the world, inspect UI, capture evidence, and run Java
 snippets inside the game. Playwright fixtures provide repeatable tests; the MCP
 server exposes the same workflow to compatible assistants.
 
-**Initial support: Linux x64, Minecraft 1.21.1, NeoForge 21.1.233, Java 21.**
+The published baseline is **Linux x64, Minecraft 1.21.1, NeoForge 21.1.233 and JDK 21**.
+Development builds also include a [Forge 1.20.1 preview](#forge-1201-preview) for JDK 17.
 The npm packages are ESM. The native release baseline is Ubuntu 24.04 (glibc 2.39,
 OpenSSL 3); other distributions, musl/Alpine, ARM, macOS and Windows are not in the
 supported release matrix. See [environment setup](docs/environment.md).
@@ -91,13 +92,23 @@ const test = createGameTest({ loader: "forge", config: "forge.toml" });
 
 The same options work with `launchPair` and `driver.launch("server", options)`.
 For MCP pass `--loader forge --config forge.toml`. Existing configurations
-default to NeoForge. Use Minecraft 1.20.1 Mojang names in Java tasks and modules.
-The driver derives mappings from the local Forge installation.
+default to NeoForge. Use Minecraft 1.20.1 Mojang names in Java tasks, modules and
+`reflect` queries. The driver derives the runtime mappings from the local Forge
+installation. For Java reflection in a custom task, use
+[`MemberNames`](neoforge-agent/API.md#reflection) to translate member names.
 
-The preview covers world queries, commands, stepping, sprinting, client sync,
-inventory input and screenshots. Freezing keeps players and the server loop
-running, including independent Forge tick listeners. Advanced camera and audio
-capture hooks are currently NeoForge-only.
+The preview includes world queries and commands, frozen steps and sprints,
+client synchronization, inventory input and screenshots. Freezing keeps players
+and the server loop running, including independent Forge tick listeners.
+You can position a free camera, inspect HUD and world draw calls, record the
+client's audio mix and capture video or frame-stepped timelapses. Install FFmpeg
+for encoding. On headless Linux, run the tests with `xvfb-run -a`.
+
+When testing both loaders in one checkout, use separate configuration files
+and select the corresponding jars in each. The `mods sync` command writes
+`.blockwright/forge/mods.json` for Forge and `.blockwright/mods.json` for NeoForge.
+Both targets share the content cache. See [live checks](CONTRIBUTING.md#forge-live-checks)
+for the suites that run on Forge.
 
 ## MCP
 

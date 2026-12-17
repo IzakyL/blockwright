@@ -3,7 +3,9 @@
 ## Unreleased
 
 - Add a Linux Forge 1.20.1 / 47.4.10 preview for JDK 17 with Mojang-named
-  dynamic tasks, world simulation controls, client input and screenshots.
+  dynamic tasks and reflection, world simulation controls, client input,
+  free camera, HUD and world draw capture, screenshots, audio and video recording.
+  Forge clients on Linux require a display or Xvfb.
   Set `loader: "forge"` in the SDK or `--loader forge` in MCP.
 - Bind paired clients to the selected server when sharing a driver.
 

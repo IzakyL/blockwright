@@ -26,9 +26,10 @@ sudo apt-get install -y build-essential pkg-config libssl-dev openjdk-21-jdk ope
 ```
 
 Build tools and libssl-dev are only needed by contributors. FFmpeg is required
-for video/audio encoding, not basic world control. `device = "software"` selects
-software offscreen rendering; `device = "auto"` allows automatic device selection.
-Headless clients still need the native graphics and audio libraries.
+for video and audio encoding. On Linux, `device = "software"` selects offscreen
+software rendering on NeoForge and sets `LIBGL_ALWAYS_SOFTWARE=1` on Forge.
+The Forge client still needs a display. `device = "auto"` allows automatic
+device selection. Headless clients still need the native graphics and audio libraries.
 
 `java` is resolved from PATH. Check `java -version` and `javac -version`; both must
 match the target JDK. Set `[neoforge.java] runtime` or `[forge.java] runtime` when multiple installations exist.
@@ -46,7 +47,7 @@ UTF-8 locale exists in the environment where the JDK runs.
 
 Reserve several GB of disk space for game assets, dependencies and temporary worlds.
 The first launch downloads assets and can take several minutes. Build and runtime
-HTTP access must reach Maven Central, NeoForge, Mojang and configured mod URLs.
+HTTP access must reach Maven Central, the selected loader’s Maven repository, Mojang and configured mod URLs.
 
 The `live/` configs explicitly accept the EULA for repository integration tests.
 Read the Minecraft EULA before choosing to execute them. User-facing examples
@@ -54,10 +55,10 @@ leave acceptance disabled until the user opts in.
 
 The manual **Live game smoke** workflow runs on Ubuntu 24.04 after explicit EULA
 acceptance. It runs `coverage.spec.ts`, `lifecycle.spec.ts`, `offscreen.spec.ts`
-and `test-fixtures.spec.ts` with one worker and a 60-minute job budget. Line and
-JSON reporters preserve `test-results/linux-report.json`; the artifact upload
-runs even when a test fails. This describes the workflow configuration, not a
-completed GitHub run.
+and `test-fixtures.spec.ts` on NeoForge. The [Forge suites](../CONTRIBUTING.md#forge-live-checks)
+run under Xvfb with JDK 17. Both runs use one worker and share the 60-minute job
+budget. The upload step preserves `test-results/linux-report.json`,
+`test-results/forge-report.json` and evidence from both runs, even after a failure.
 
 ## Windows development candidate
 

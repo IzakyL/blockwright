@@ -36,18 +36,27 @@ jobs:
       - run: npm run build:native
       - run: npm run build:agents
       - run: npm run build:dev
-      - name: Qualify Linux rendering, software EGL, cleanup, coverage and fixtures
+      - name: Check NeoForge rendering, software EGL, cleanup, coverage and fixtures
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/linux-report.json
-        run: npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts --workers=1 --reporter=line,json
-      - name: Check Forge simulation, synchronization and client input
+        run: |
+          npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts \
+            --workers=1 --reporter=line,json --output test-results/neoforge
+      - name: Check Forge ticks, reflection, input, rendering, sound and cinema
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/forge-report.json
+          LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           export PATH="$JAVA_HOME_17_X64/bin:$PATH"
           export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
-          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts --workers=1
+          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+            minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
+            sound.spec.ts cinema.spec.ts --workers=1 --reporter=line,json --output test-results/forge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: linux-game-test-results
-          path: test-results/
+          path: |
+            test-results/
+            live/test-results/
           if-no-files-found: ignore

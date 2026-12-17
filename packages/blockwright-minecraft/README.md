@@ -7,7 +7,7 @@ npm install @izakyl/blockwright-minecraft
 ```
 
 Released baseline: Linux x64, Node >=22.14, ESM. The initial native release targets Ubuntu 24.04
-(glibc 2.39, OpenSSL 3). Game launches need a Java 21 JDK and client graphics libraries.
+(glibc 2.39, OpenSSL 3). NeoForge launches need a Java 21 JDK and client graphics libraries.
 Minecraft 1.21.1 / NeoForge 21.1.233 is the default pair. Development builds also
 include a Forge 47.4.10 preview for Minecraft 1.20.1 on JDK 17. Use a display
 or Xvfb for Forge clients on Linux.
@@ -21,6 +21,13 @@ Java 21 paths must be representable in the Windows system code page, and Windows
 and WSL need separate stores. The complete bundle includes both native targets
 and shared agents, with static Windows CRT; consumers need no Rust, Gradle or
 separate Visual C++ runtime. See the [candidate setup](https://github.com/IzakyL/blockwright/blob/master/docs/environment.md#windows-development-candidate).
+
+## Forge preview
+
+Pass `loader: "forge"` and a configuration with a `[forge]` section to `launchGame`.
+Java tasks and `reflect` queries use Mojang names on both loaders. Use the methods
+and fields available in the selected game version. Forge supports free camera,
+draw capture, loopback audio and video recording. Install FFmpeg for encoding.
 
 ## Example
 

@@ -7,7 +7,7 @@ npm install @izakyl/blockwright-client
 ```
 
 Released baseline: Linux x64, Node >=22.14, ESM. The initial native release targets Ubuntu 24.04
-(glibc 2.39, OpenSSL 3). Game launches need a Java 21 JDK and client graphics libraries.
+(glibc 2.39, OpenSSL 3). NeoForge launches need a Java 21 JDK and client graphics libraries.
 Minecraft 1.21.1 / NeoForge 21.1.233 is the default pair. Development builds also
 include a Forge 47.4.10 preview for Minecraft 1.20.1 on JDK 17. Use a display
 or Xvfb for Forge clients on Linux.
@@ -28,6 +28,11 @@ For a local build targeting Minecraft 1.20.1 and Forge 47.4.10, use
 `driver.launch("server", { loader: "forge", config: "forge.toml" })` with a
 `[forge]` configuration and JDK 17. Pass the same options to `launchPair`
 to select both roles. The default loader remains NeoForge.
+
+`launchPair` binds the client to its own server, even when several pairs share
+a driver. To join a particular server manually, pass `serverId: server.instanceId`
+in the client launch options. Both roles must resolve to the same Minecraft
+version, loader and loader version. They can use different configuration files.
 
 ## Example
 
