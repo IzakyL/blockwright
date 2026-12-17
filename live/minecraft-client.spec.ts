@@ -17,8 +17,7 @@ import {
   reflect,
   screen,
 } from "@izakyl/blockwright-minecraft";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft client area in a real game: keys, text, the mouse on real screens, vanilla
@@ -26,8 +25,8 @@ import { fileURLToPath } from "node:url";
  * the free camera and clean view, client state reads, and evidence.observe.
  */
 
-const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const OFFSCREEN = path.join(LIVE_DIR, "blockwright-offscreen.toml");
+const options = visualGameOptions();
+const prefix = options.loader === "forge" ? "forge-mc-client" : "mc-client";
 
 const GLFW_KEY_ENTER = 257;
 const GLFW_KEY_BACKSPACE = 259;
@@ -64,7 +63,7 @@ if (args.flag("clear", false)) player.getInventory().clearContent();
 var items = args.list("items");
 for (int i = 0; items != null && i < items.size(); i++) {
     Args item = Args.of(items.get(i), "items[" + i + "]");
-    var stack = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item.string("id"))), (int) item.integer("count"));
+    var stack = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(item.string("id"))), (int) item.integer("count"));
     player.getInventory().setItem((int) item.integer("slot"), stack);
 }
 player.getInventory().selected = 0;
@@ -135,10 +134,9 @@ test.describe("minecraft client area on an offscreen pair", () => {
   test.beforeAll(async () => {
     test.setTimeout(900_000);
     mc = await launchGame({
-      cwd: LIVE_DIR,
-      config: OFFSCREEN,
-      server: { trace: "test-results/mc-client-server.ndjson", instance: "mc-client-s" },
-      client: { trace: "test-results/mc-client-client.ndjson", instance: "mc-client-c" },
+      ...options,
+      server: { ...options.server, trace: `test-results/${prefix}-server.ndjson`, instance: `${prefix}-s` },
+      client: { ...options.client, trace: `test-results/${prefix}-client.ndjson`, instance: `${prefix}-c` },
     });
     await mc.server.run(SETUP, { gameMode: "survival", clear: true });
     const serverPlayer = await mc.server.run(SERVER_PLAYER);
