@@ -139,8 +139,11 @@ test("an audio recording of the client's mix is silent until a note plays, then 
       name: "sound.isolateMaster",
       requiresOutput: false,
       side: "client",
-      source: javaTask({ imports: ["net.minecraft.client.Minecraft", "net.minecraft.sounds.SoundSource"], body: `
+      source: javaTask({ imports: ["net.minecraft.client.Minecraft", "net.minecraft.client.tutorial.TutorialSteps", "net.minecraft.sounds.SoundSource"], body: `
 var mc = (Minecraft) ctx.client();
+// A tutorial toast plays a master-channel sound when it disappears, even after stop().
+mc.getTutorial().setStep(TutorialSteps.NONE);
+mc.getToasts().clear();
 for (SoundSource source : SoundSource.values()) {
     if (source != SoundSource.MASTER) mc.options.getSoundSourceOptionInstance(source).set(0.0);
 }
