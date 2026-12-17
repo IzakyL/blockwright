@@ -91,7 +91,7 @@ class DedicatedServerLinkTest {
         return simpleName.startsWith("Client")
             || simpleName.startsWith("Lifecycle$Client")
             || simpleName.startsWith("NeoForgeThreads$ClientSide")
-            || simpleName.startsWith("EpochChannel$ClientChannel")
+            || simpleName.startsWith("EpochTransport$ClientChannel")
             || simpleName.startsWith("DrawEvents");
     }
 }

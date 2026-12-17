@@ -22,14 +22,13 @@ public final class BlockwrightMod {
         CrashHandler.install(role);
         Lifecycle.register(role);
         NeoForge.EVENT_BUS.register(Lifecycle.class);
-        NeoForge.EVENT_BUS.register(EpochChannel.class);
-        modEventBus.addListener(EpochChannel::register);
+        NeoForge.EVENT_BUS.register(EpochTransport.class);
+        modEventBus.addListener(EpochTransport::register);
         if (client) {
             ClientAutoConnect.register(role);
             NeoForge.EVENT_BUS.register(Lifecycle.Client.class);
             NeoForge.EVENT_BUS.register(ClientFrames.class);
-            NeoForge.EVENT_BUS.register(ClientAutoConnect.class);
-            NeoForge.EVENT_BUS.register(EpochChannel.ClientChannel.class);
+            NeoForge.EVENT_BUS.register(EpochTransport.ClientChannel.class);
         }
         modEventBus.addListener(this::onClientSetup);
     }

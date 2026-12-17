@@ -1,6 +1,6 @@
 package dev.blockwright.agent.mixin;
 
-import dev.blockwright.agent.CrashHandler;
+import dev.blockwright.agent.ClientLoadingFailure;
 
 import java.io.File;
 import java.util.List;
@@ -22,6 +22,6 @@ public abstract class LoadingErrorScreenMixin {
     @Inject(method = "<init>", at = @At("RETURN"))
     private void blockwright$exitOnLoadingErrors(
             List<ModLoadingIssue> issues, File dumpedLocation, Runnable nextScreenTask, CallbackInfo callback) {
-        CrashHandler.exitOnModLoadingErrors(issues, dumpedLocation);
+        ClientLoadingFailure.exitOnModLoadingErrors(issues, dumpedLocation);
     }
 }

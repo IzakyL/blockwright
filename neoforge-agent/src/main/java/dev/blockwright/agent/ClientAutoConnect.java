@@ -1,14 +1,9 @@
 package dev.blockwright.agent;
 
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,8 +37,7 @@ final class ClientAutoConnect {
         }
     }
 
-    @SubscribeEvent
-    static void onEndClientTick(ClientTickEvent.Post event) {
+    static void tick() {
         if (!enabled()) {
             return;
         }
@@ -89,16 +83,7 @@ final class ClientAutoConnect {
         boolean isRetry = attempt > 1;
 
         try {
-            ServerData serverData = new ServerData("Blockwright", address, ServerData.Type.OTHER);
-            serverData.setResourcePackStatus(ServerData.ServerPackStatus.DISABLED);
-            ConnectScreen.startConnecting(
-                minecraft.screen,
-                minecraft,
-                ServerAddress.parseString(address),
-                serverData,
-                false,
-                null
-            );
+            ClientConnection.connect(minecraft, address);
             CONNECTING.set(true);
 
             if (isRetry) {

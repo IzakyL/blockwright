@@ -125,6 +125,7 @@ final class Lifecycle {
                 markNotReady();
             }
             joined = inLevel;
+            ClientAutoConnect.tick();
         }
 
         /** True once the player is in a level and vanilla's own level-load status says it is ready. */

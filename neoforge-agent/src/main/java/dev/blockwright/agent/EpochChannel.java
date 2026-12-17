@@ -1,18 +1,7 @@
 package dev.blockwright.agent;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -32,20 +21,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * everything the server sent before it. No policy: callers decide what advances the epoch and when to wait.
  */
 public final class EpochChannel {
-    record Payload(String serverId, long epoch, long nonce) implements CustomPacketPayload {
-        static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(BlockwrightMod.MOD_ID, "epoch"));
-        static final StreamCodec<ByteBuf, Payload> CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Payload::serverId,
-            ByteBufCodecs.VAR_LONG, Payload::epoch,
-            ByteBufCodecs.VAR_LONG, Payload::nonce,
-            Payload::new);
-
-        @Override
-        public Type<Payload> type() {
-            return TYPE;
-        }
-    }
-
     public static final String SERVER_ID = UUID.randomUUID().toString();
     private static final AtomicLong EPOCH = new AtomicLong();
     private static volatile boolean announce;
@@ -65,10 +40,6 @@ public final class EpochChannel {
     private EpochChannel() {
     }
 
-    static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").optional().playBidirectional(Payload.TYPE, Payload.CODEC, EpochChannel::onPayload);
-    }
-
     // ---- server side ----
 
     public static long advance() {
@@ -81,40 +52,19 @@ public final class EpochChannel {
         return EPOCH.get();
     }
 
-    @SubscribeEvent
-    static void onServerTick(ServerTickEvent.Post event) {
+    static void queue(ServerPlayer player, long nonce) {
+        BARRIERS.add(Map.entry(player, nonce));
+    }
+
+    static void flush(MinecraftServer server) {
         long epoch = EPOCH.get();
         if (announce) {
             announce = false;
-            event.getServer().getPlayerList().getPlayers().forEach(player -> send(player, epoch, 0L));
+            server.getPlayerList().getPlayers().forEach(player -> EpochTransport.send(player, epoch, 0L));
         }
         for (Map.Entry<ServerPlayer, Long> barrier; (barrier = BARRIERS.poll()) != null; ) {
-            send(barrier.getKey(), epoch, barrier.getValue());
+            EpochTransport.send(barrier.getKey(), epoch, barrier.getValue());
         }
-    }
-
-    /** A joining client learns which server it is on, so an epoch from another server never stalls it. */
-    @SubscribeEvent
-    static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            send(player, EPOCH.get(), 0L);
-        }
-    }
-
-    private static void send(ServerPlayer player, long epoch, long nonce) {
-        if (player.connection.hasChannel(Payload.TYPE)) {
-            PacketDistributor.sendToPlayer(player, new Payload(SERVER_ID, epoch, nonce));
-        }
-    }
-
-    private static void onPayload(Payload payload, IPayloadContext context) {
-        if (context.flow() == PacketFlow.SERVERBOUND) {
-            if (context.player() instanceof ServerPlayer player) {
-                BARRIERS.add(Map.entry(player, payload.nonce()));
-            }
-            return;
-        }
-        received(payload.serverId(), payload.epoch(), payload.nonce());
     }
 
     // ---- client side ----
@@ -175,7 +125,7 @@ public final class EpochChannel {
     public static CompletableFuture<Long> barrier() {
         boolean open;
         try {
-            open = ClientChannel.open();
+            open = EpochTransport.ClientChannel.open();
         } catch (LinkageError | RuntimeException dedicatedServer) {
             // No client classes here: a dedicated server has nothing to wait for.
             open = false;
@@ -188,7 +138,7 @@ public final class EpochChannel {
         synchronized (CLIENT) {
             BARRIER_WAITERS.add(new Waiter("", nonce, future));
         }
-        PacketDistributor.sendToServer(new Payload("", 0L, nonce));
+        EpochTransport.request(nonce);
         return future;
     }
 
@@ -203,22 +153,6 @@ public final class EpochChannel {
             CompletableFuture<Long> future = new CompletableFuture<>();
             EPOCH_WAITERS.add(new Waiter(serverId, epoch, future));
             return future;
-        }
-    }
-
-    /** Kept apart so dedicated servers never load client classes. */
-    static final class ClientChannel {
-        private ClientChannel() {
-        }
-
-        static boolean open() {
-            var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
-            return connection != null && connection.hasChannel(Payload.TYPE);
-        }
-
-        @SubscribeEvent
-        static void onLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
-            disconnected();
         }
     }
 }
