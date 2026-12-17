@@ -290,7 +290,17 @@ async fn handle_request(request: Value, instances: SharedInstances) -> Result<Va
     match method {
         "ping" => Ok(json!({ "pong": true })),
         "game.connect" => call(method, params, instances, connect_game).await,
-        "neoforge.launch" => call(method, params, instances, launch::launch_neoforge).await,
+        "neoforge.launch" | "forge.launch" => {
+            let loader = if method == "forge.launch" {
+                blockwright::config::Loader::Forge
+            } else {
+                blockwright::config::Loader::NeoForge
+            };
+            call(method, params, instances, |params, instances| {
+                launch::launch(params, instances, loader)
+            })
+            .await
+        }
         "lifecycle.close" => call(method, params, instances, launch::close_instance).await,
         _ => anyhow::bail!("unknown method: {method}"),
     }

@@ -18,6 +18,29 @@ pub(crate) struct ClientLaunchMetadata {
     pub game_args: Vec<String>,
 }
 
+/// Forge installs the client jar but leaves the inherited version JSON to the launcher.
+pub(crate) async fn ensure_vanilla_metadata(game_dir: &Path, minecraft: &str) -> Result<()> {
+    let path = game_dir
+        .join("versions")
+        .join(minecraft)
+        .join(format!("{minecraft}.json"));
+    if path.is_file() {
+        return Ok(());
+    }
+    let manifest =
+        crate::http::get_bytes("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+            .await?;
+    let metadata: Value = serde_json::from_slice(&manifest)?;
+    let url = metadata["versions"]
+        .as_array()
+        .context("missing Minecraft versions")?
+        .iter()
+        .find(|version| version["id"] == minecraft)
+        .and_then(|version| version["url"].as_str())
+        .with_context(|| format!("no Minecraft client metadata for {minecraft}"))?;
+    crate::http::download(url, &path).await
+}
+
 pub(crate) async fn ensure_client_libraries(game_dir: &Path, version_id: &str) -> Result<()> {
     let mut version_chain = Vec::new();
     collect_version_chain(game_dir, version_id, &mut version_chain)?;

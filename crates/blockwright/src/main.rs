@@ -147,7 +147,7 @@ fn run_gc_command(args: GcArgs) -> Result<()> {
     let (store_dir, cwd) = (loaded.store_dir(), std::env::current_dir()?);
     let scope = GcScope {
         store_dir: &store_dir,
-        instances_dir: &loaded.resolve_path(&loaded.config.neoforge.instances_dir),
+        instances_dir: &loaded.resolve_path(&loaded.config.game.instances_dir),
         traces_dir: &loaded.resolve_path(&loaded.config.trace.dir),
         registry_root: &cwd,
     };

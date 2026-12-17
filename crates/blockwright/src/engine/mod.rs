@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use crate::config::{InstanceRole, LoadedBlockwrightConfig, WorldPreset};
 use crate::coverage;
+use crate::loader::{self, ResolvedVersions, RuntimeRequirements};
 use crate::mods;
-use crate::neoforge::{self, NeoForgeRuntimeRequirements, ResolvedNeoForgeVersions};
 use crate::platform::fs as platform_fs;
 use crate::registry;
 use crate::store::{self, cache, StoreLock};
@@ -75,8 +75,8 @@ pub struct LaunchPlan {
     pub cwd: PathBuf,
     pub env: BTreeMap<String, String>,
     pub mods: Vec<String>,
-    pub resolved: ResolvedNeoForgeVersions,
-    pub requirements: NeoForgeRuntimeRequirements,
+    pub resolved: ResolvedVersions,
+    pub requirements: RuntimeRequirements,
     pub warnings: Vec<String>,
     pub server_port_file: Option<PathBuf>,
 }
@@ -136,29 +136,42 @@ pub async fn prepare_launch(
     options: LaunchOptions,
 ) -> Result<(LaunchPlan, LaunchLock)> {
     let config = &loaded.config;
-    let neoforge_config = &config.neoforge;
+    let game = &config.game;
     let role = options.role;
     if role == InstanceRole::Client {
-        neoforge_config.client.display.validate()?;
+        game.client.display.validate()?;
     }
-    if role == InstanceRole::Server && !neoforge_config.server.eula {
-        anyhow::bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [neoforge.server] eula = true in your config to accept it");
+    if role == InstanceRole::Server && !game.server.eula {
+        anyhow::bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [{}.server] eula = true in your config to accept it", game.loader.id());
     }
 
-    let instance_id = format!("neoforge-{}-{}", role.as_str(), Uuid::new_v4());
+    let resolved = loader::resolve_versions(game).await?;
+    let requirements = loader::runtime_requirements(game, &resolved);
+    let loader = game.loader.id();
+    let instance_id = format!("{loader}-{}-{}", role.as_str(), Uuid::new_v4());
     let instance_name = options
         .instance_name
         .clone()
-        .or_else(|| neoforge_config.instance_name.clone())
-        .unwrap_or_else(|| format!("neoforge-{}", role.as_str()));
+        .or_else(|| game.instance_name.clone())
+        .unwrap_or_else(|| format!("{loader}-{}", role.as_str()));
     let store_dir = loaded.store_dir();
     let instance_dir = loaded
-        .resolve_path(&neoforge_config.instances_dir)
+        .resolve_path(&game.instances_dir)
         .join(store::sanitize_name(&instance_name));
     let (lock_dir, locked_dir) = (store_dir.clone(), instance_dir.clone());
     let lock = blocking(move || LaunchLock::acquire(&lock_dir, &locked_dir)).await?;
     refuse_running_instance_dir(&instance_dir)?;
-    if !(options.reuse_instance_dir || options.keep_instance_dir) && instance_dir.exists() {
+    if options.reuse_instance_dir || options.keep_instance_dir {
+        let other_loader = match game.loader {
+            crate::config::Loader::NeoForge => "net/minecraftforge/forge",
+            crate::config::Loader::Forge => "net/neoforged/neoforge",
+        };
+        anyhow::ensure!(
+            !instance_dir.join("libraries").join(other_loader).is_dir(),
+            "cannot reuse {} with {loader}: it was installed for a different loader",
+            instance_dir.display()
+        );
+    } else if instance_dir.exists() {
         let doomed = instance_dir.clone();
         blocking(move || {
             platform_fs::remove_dir_all(&doomed)
@@ -175,14 +188,16 @@ pub async fn prepare_launch(
             .resolve_path(&config.trace.dir)
             .join(format!("{instance_id}.ndjson"))
     });
-    let resolved = neoforge::resolve_versions(neoforge_config).await?;
-    let requirements = neoforge::runtime_requirements(neoforge_config, &resolved);
     let mut warnings = Vec::new();
 
-    let runtime_key = runtime_key(role, &resolved.minecraft_version, &resolved.loader_version);
+    let runtime_version = match resolved.loader {
+        crate::config::Loader::NeoForge => resolved.loader_version.clone(),
+        crate::config::Loader::Forge => format!("forge-{}", resolved.loader_version),
+    };
+    let runtime_key = runtime_key(role, &resolved.minecraft_version, &runtime_version);
     let runtime = ensure_runtime(loaded, role, &resolved, &store_dir, &runtime_key)
         .await
-        .context("failed to install the NeoForge runtime")?;
+        .context("failed to install the game runtime")?;
     let mods = instance_mods(loaded, &options, &store_dir, &mut warnings).await?;
     let coverage = coverage::prepare_launch(loaded, &store_dir, &instance_id, role)
         .await
@@ -213,7 +228,7 @@ pub async fn prepare_launch(
     .context("failed to fill the instance dir")?;
 
     if role == InstanceRole::Client {
-        ensure_client_options_defaults(&instance_dir, &neoforge_config.client.options)
+        ensure_client_options_defaults(&instance_dir, &game.client.options)
             .context("failed to seed client options.txt defaults")?;
     }
     let launch = launch::seed_and_launch(
@@ -236,6 +251,15 @@ pub async fn prepare_launch(
     ]);
     if let Some(endpoint) = &options.control_endpoint {
         env.insert("BLOCKWRIGHT_CONTROL_ENDPOINT".to_string(), endpoint.clone());
+    }
+    if resolved.loader == crate::config::Loader::Forge
+        && role == InstanceRole::Client
+        && matches!(
+            game.client.display.device,
+            crate::config::RenderDevice::Software
+        )
+    {
+        env.insert("LIBGL_ALWAYS_SOFTWARE".into(), "1".into());
     }
     env.extend(launch.env);
 
@@ -280,10 +304,10 @@ async fn instance_mods(
     match launch::resolve_agent_mod_path(loaded, options) {
         Some(path) if path.exists() => files.push(mods::local(&cache, &path).await?),
         Some(path) => warnings.push(format!(
-            "NeoForge agent mod not found at {}; check neoforge.agent_mod",
+            "Blockwright agent mod not found at {}; check agent_mod",
             path.display()
         )),
-        None => warnings.push("NeoForge agent mod not found; set neoforge.agent_mod".to_string()),
+        None => warnings.push("Blockwright agent mod not found; set agent_mod".to_string()),
     }
     Ok(files)
 }
@@ -321,7 +345,7 @@ fn runtime_key(role: InstanceRole, minecraft: &str, loader: &str) -> String {
 async fn ensure_runtime(
     loaded: &LoadedBlockwrightConfig,
     role: InstanceRole,
-    resolved: &ResolvedNeoForgeVersions,
+    resolved: &ResolvedVersions,
     store_dir: &Path,
     key: &str,
 ) -> Result<PathBuf> {
@@ -346,15 +370,11 @@ async fn ensure_runtime(
     fs::create_dir_all(&staging)
         .with_context(|| format!("failed to create {}", staging.display()))?;
     let built = async {
-        let installer = neoforge::ensure_installer(store_dir, resolved).await?;
-        launch::install_runtime(
-            &loaded.config.neoforge,
-            role,
-            resolved,
-            &installer,
-            &staging,
-        )
-        .await?;
+        let installer = loader::ensure_installer(store_dir, resolved).await?;
+        launch::install_runtime(&loaded.config.game, role, resolved, &installer, &staging).await?;
+        if resolved.loader == crate::config::Loader::Forge {
+            crate::mappings::prepare(&staging).await?;
+        }
         let sealing = staging.clone();
         blocking(move || seal_runtime(&sealing)).await
     }

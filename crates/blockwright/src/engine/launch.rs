@@ -5,8 +5,8 @@ use std::{
     process::Stdio,
 };
 
-use crate::config::{InstanceRole, LoadedBlockwrightConfig, NeoForgeConfig};
-use crate::neoforge::ResolvedNeoForgeVersions;
+use crate::config::{GameConfig, InstanceRole, LoadedBlockwrightConfig};
+use crate::loader::ResolvedVersions;
 use crate::store::cache::write_replacing;
 use anyhow::{bail, Context, Result};
 use tokio::process::Command;
@@ -15,17 +15,18 @@ use super::managed_client;
 use super::{LaunchCommand, LaunchOptions};
 
 pub(super) async fn install_runtime(
-    neoforge: &NeoForgeConfig,
+    game: &GameConfig,
     role: InstanceRole,
-    resolved: &ResolvedNeoForgeVersions,
+    resolved: &ResolvedVersions,
     installer: &Path,
     dir: &Path,
 ) -> Result<()> {
     match role {
-        InstanceRole::Server => install_neoforge_server(neoforge, resolved, installer, dir).await,
+        InstanceRole::Server => install_server(game, resolved, installer, dir).await,
         InstanceRole::Client => {
-            install_neoforge_client(neoforge, resolved, installer, dir).await?;
-            let version_id = format!("neoforge-{}", resolved.loader_version);
+            install_client(game, resolved, installer, dir).await?;
+            managed_client::ensure_vanilla_metadata(dir, &resolved.minecraft_version).await?;
+            let version_id = resolved.client_id();
             managed_client::ensure_client_libraries(dir, &version_id).await?;
             managed_client::ensure_client_assets(dir, &resolved.minecraft_version).await
         }
@@ -37,29 +38,27 @@ pub(super) fn seed_and_launch(
     options: &LaunchOptions,
     instance_id: &str,
     instance_dir: &Path,
-    resolved: &ResolvedNeoForgeVersions,
+    resolved: &ResolvedVersions,
     coverage_agent: Option<&str>,
 ) -> Result<LaunchCommand> {
-    let neoforge = &loaded.config.neoforge;
+    let game = &loaded.config.game;
     let role = options.role;
-    let mut args = blockwright_jvm_args(
-        &neoforge.jvm_args,
-        instance_id,
-        role,
-        options,
-        coverage_agent,
-    );
+    let mut args = blockwright_jvm_args(&game.jvm_args, instance_id, role, options, coverage_agent);
+    if resolved.loader == crate::config::Loader::Forge {
+        let mappings = instance_dir.join("blockwright-mappings.txt");
+        args.push(format!("-Dblockwright.mappings={}", mappings.display()));
+    }
     if role == InstanceRole::Client {
         args.push("-Djava.awt.headless=false".to_string());
-        if let Some(port_file) = &neoforge.client.connect_port_file {
+        if let Some(port_file) = &game.client.connect_port_file {
             args.push(format!(
                 "-Dblockwright.client.autoConnectPortFile={}",
                 port_file.display()
             ));
-        } else if let Some(connect) = &neoforge.client.connect {
+        } else if let Some(connect) = &game.client.connect {
             args.push(format!("-Dblockwright.client.autoConnect={connect}"));
         }
-        let display = &neoforge.client.display;
+        let display = &game.client.display;
         args.push(format!("-Dblockwright.display.device={}", display.device));
         args.push(format!("-Dblockwright.display.width={}", display.width));
         args.push(format!("-Dblockwright.display.height={}", display.height));
@@ -68,17 +67,17 @@ pub(super) fn seed_and_launch(
     Ok(match role {
         InstanceRole::Server => {
             let port_file = super::server_port_file(instance_dir);
-            prepare_server_files(neoforge, instance_dir, &port_file)?;
+            prepare_server_files(game, instance_dir, &port_file)?;
             args.push(format!(
                 "-Dblockwright.server.portFile={}",
                 port_file.display()
             ));
-            let launch_args_file = neoforge_launch_args_file(instance_dir, resolved)?;
+            let launch_args_file = launch_args_file(instance_dir, resolved)?;
             let mut args = java_arguments(instance_dir, &args, &[])?;
             args.push(format!("@{}", launch_args_file.display()));
-            args.extend(neoforge.server.args.clone());
+            args.extend(game.server.args.clone());
             LaunchCommand {
-                command: neoforge.java.runtime.clone(),
+                command: game.java.runtime.clone(),
                 args,
                 cwd: instance_dir.to_path_buf(),
                 server_port_file: Some(port_file),
@@ -87,8 +86,7 @@ pub(super) fn seed_and_launch(
         }
         InstanceRole::Client => {
             prepare_client_files(instance_dir)?;
-            let (command, args, cwd) =
-                prepare_client_command(neoforge, resolved, &args, instance_dir)?;
+            let (command, args, cwd) = prepare_client_command(game, resolved, &args, instance_dir)?;
             LaunchCommand {
                 command,
                 args,
@@ -100,18 +98,18 @@ pub(super) fn seed_and_launch(
     })
 }
 
-async fn install_neoforge_server(
-    neoforge: &NeoForgeConfig,
-    versions: &ResolvedNeoForgeVersions,
+async fn install_server(
+    game: &GameConfig,
+    versions: &ResolvedVersions,
     installer: &Path,
     game_dir: &Path,
 ) -> Result<()> {
-    if neoforge_launch_args_file(game_dir, versions).is_ok() {
+    if launch_args_file(game_dir, versions).is_ok() {
         return Ok(());
     }
 
     let output = crate::platform::process::output(
-        Command::new(&neoforge.java.runtime)
+        Command::new(&game.java.runtime)
             .arg("-jar")
             .arg(installer)
             .arg("--installServer")
@@ -120,33 +118,34 @@ async fn install_neoforge_server(
             .stdin(Stdio::null()),
     )
     .await
-    .with_context(|| format!("failed to run NeoForge installer {}", installer.display()))?;
+    .with_context(|| format!("failed to run Mod loader installer {}", installer.display()))?;
 
     if !output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!(
-            "NeoForge installer failed with status {}.\nstdout:\n{}\nstderr:\n{}",
+            "Mod loader installer failed with status {}.\nstdout:\n{}\nstderr:\n{}",
             output.status,
             stdout.trim(),
             stderr.trim()
         );
     }
 
-    neoforge_launch_args_file(game_dir, versions).map(|_| ())
+    launch_args_file(game_dir, versions).map(|_| ())
 }
 
-async fn install_neoforge_client(
-    neoforge: &NeoForgeConfig,
-    versions: &ResolvedNeoForgeVersions,
+async fn install_client(
+    game: &GameConfig,
+    versions: &ResolvedVersions,
     installer: &Path,
     game_dir: &Path,
 ) -> Result<()> {
     let marker = game_dir.join(".blockwright").join(format!(
-        "neoforge-client-{}.installed",
+        "{}-client-{}.installed",
+        versions.loader.id(),
         versions.loader_version
     ));
-    if marker.exists() && neoforge_client_version_json(game_dir, versions).exists() {
+    if marker.exists() && client_version_json(game_dir, versions).exists() {
         return Ok(());
     }
 
@@ -157,7 +156,7 @@ async fn install_neoforge_client(
     managed_client::ensure_launcher_profiles(game_dir)?;
 
     let output = crate::platform::process::output(
-        Command::new(&neoforge.java.runtime)
+        Command::new(&game.java.runtime)
             .arg("-jar")
             .arg(installer)
             .arg("--installClient")
@@ -166,13 +165,13 @@ async fn install_neoforge_client(
             .stdin(Stdio::null()),
     )
     .await
-    .with_context(|| format!("failed to run NeoForge installer {}", installer.display()))?;
+    .with_context(|| format!("failed to run Mod loader installer {}", installer.display()))?;
 
     if !output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!(
-            "NeoForge client installer failed with status {}.\nstdout:\n{}\nstderr:\n{}",
+            "Mod loader client installer failed with status {}.\nstdout:\n{}\nstderr:\n{}",
             output.status,
             stdout.trim(),
             stderr.trim()
@@ -184,16 +183,11 @@ async fn install_neoforge_client(
     Ok(())
 }
 
-fn neoforge_launch_args_file(
-    game_dir: &Path,
-    versions: &ResolvedNeoForgeVersions,
-) -> Result<PathBuf> {
+fn launch_args_file(game_dir: &Path, versions: &ResolvedVersions) -> Result<PathBuf> {
     let version_dir = game_dir
         .join("libraries")
-        .join("net")
-        .join("neoforged")
-        .join("neoforge")
-        .join(&versions.loader_version);
+        .join(versions.group_path())
+        .join(versions.artifact_version());
     let platform_args = if cfg!(windows) {
         version_dir.join("win_args.txt")
     } else {
@@ -209,14 +203,14 @@ fn neoforge_launch_args_file(
     }
 
     bail!(
-        "NeoForge server launch args not found for {} in {}",
+        "Mod loader server launch args not found for {} in {}",
         versions.loader_version,
         version_dir.display()
     );
 }
 
-fn neoforge_client_version_json(game_dir: &Path, versions: &ResolvedNeoForgeVersions) -> PathBuf {
-    let version_id = format!("neoforge-{}", versions.loader_version);
+fn client_version_json(game_dir: &Path, versions: &ResolvedVersions) -> PathBuf {
+    let version_id = versions.client_id();
     game_dir
         .join("versions")
         .join(&version_id)
@@ -231,13 +225,14 @@ pub(super) fn resolve_agent_mod_path(
         return Some(loaded.resolve_path(path));
     }
 
-    if let Some(path) = &loaded.config.neoforge.agent_mod {
+    if let Some(path) = &loaded.config.game.agent_mod {
         return Some(loaded.resolve_path(path));
     }
 
-    jar_search_dirs(loaded, Path::new("neoforge-agent/build/libs"))
+    let loader = loaded.config.game.loader.id();
+    jar_search_dirs(loaded, Path::new(&format!("{loader}-agent/build/libs")))
         .into_iter()
-        .find_map(|dir| find_jar(&dir, "blockwright-neoforge-agent-"))
+        .find_map(|dir| find_jar(&dir, &format!("blockwright-{loader}-agent-")))
 }
 
 /// Where a jar Blockwright builds or ships is looked for: `build_libs` (a Gradle output dir,
@@ -283,13 +278,9 @@ pub(crate) fn find_jar(dir: &Path, prefix: &str) -> Option<PathBuf> {
         })
 }
 
-fn prepare_server_files(
-    neoforge: &NeoForgeConfig,
-    game_dir: &Path,
-    port_file: &Path,
-) -> Result<()> {
-    if !neoforge.server.eula {
-        bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [neoforge.server] eula = true in your config to accept it");
+fn prepare_server_files(game: &GameConfig, game_dir: &Path, port_file: &Path) -> Result<()> {
+    if !game.server.eula {
+        bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [{}.server] eula = true in your config to accept it", game.loader.id());
     }
     remove_stale_port_file(port_file)?;
     write_replacing(&game_dir.join("eula.txt"), "eula=true\n")?;
@@ -300,10 +291,10 @@ fn prepare_server_files(
         props.insert("server-ip".to_string(), "127.0.0.1".to_string());
         // Vanilla fsyncs every region write by default, which is costly for disposable test worlds.
         props.insert("sync-chunk-writes".to_string(), "false".to_string());
-        for (key, value) in &neoforge.server.properties {
+        for (key, value) in &game.server.properties {
             props.insert(key.clone(), value.clone());
         }
-        crate::engine::apply_world_preset(&mut props, neoforge.server.world);
+        crate::engine::apply_world_preset(&mut props, game.server.world);
         props
             .entry("server-port".to_string())
             .or_insert_with(|| "0".to_string());
@@ -331,7 +322,7 @@ fn remove_stale_port_file(port_file: &Path) -> Result<()> {
     }
 }
 
-/// A client never opens a window, so NeoForge's early loading window is always off.
+/// Disable FML's early loading window before the client takes over display setup.
 fn prepare_client_files(game_dir: &Path) -> Result<()> {
     let config_dir = game_dir.join("config");
     fs::create_dir_all(&config_dir)
@@ -347,28 +338,28 @@ fn client_env() -> BTreeMap<String, String> {
 }
 
 fn prepare_client_command(
-    neoforge: &NeoForgeConfig,
-    versions: &ResolvedNeoForgeVersions,
+    game: &GameConfig,
+    versions: &ResolvedVersions,
     blockwright_jvm_args: &[String],
     game_dir: &Path,
 ) -> Result<(String, Vec<String>, PathBuf)> {
-    let version_id = format!("neoforge-{}", versions.loader_version);
+    let version_id = versions.client_id();
     let launch = managed_client::build_client_launch_metadata(
         game_dir,
         &version_id,
         None,
-        &neoforge.client.account,
+        &game.client.account,
     )?;
     let mut jvm_args = blockwright_jvm_args.to_vec();
     jvm_args.extend(launch.jvm_args);
     let mut game_args = vec![launch.main_class];
     game_args.extend(launch.game_args);
-    game_args.extend(managed_client::client_extra_game_args(&neoforge.client));
+    game_args.extend(managed_client::client_extra_game_args(&game.client));
     let args = java_arguments(game_dir, &jvm_args, &game_args)?;
-    Ok((neoforge.java.runtime.clone(), args, game_dir.to_path_buf()))
+    Ok((game.java.runtime.clone(), args, game_dir.to_path_buf()))
 }
 
-/// Keep Windows command lines short. Existing user/NeoForge @files remain at the top
+/// Keep Windows command lines short. Existing user/Mod loader @files remain at the top
 /// level because Java does not recursively expand @files inside another argument file.
 fn java_arguments(
     game_dir: &Path,
@@ -492,7 +483,7 @@ fn java_native_bytes(arg: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// The JVM args Blockwright adds ahead of NeoForge's own. The coverage agent goes first of all,
+/// The JVM args Blockwright adds ahead of the loader's own. The coverage agent goes first of all,
 /// so it is attached before anything else the JVM is told to load.
 fn blockwright_jvm_args(
     configured: &[String],
@@ -656,7 +647,7 @@ public static void main(String[] args) {
     fn server_requires_explicit_eula_even_when_reusing_an_accepted_world() {
         let temp = TempDir::new("eula_opt_in");
         fs::write(temp.path().join("eula.txt"), "eula=true\n").unwrap();
-        let config = NeoForgeConfig::default();
+        let config = GameConfig::default();
         let error =
             prepare_server_files(&config, temp.path(), &temp.path().join("port")).unwrap_err();
         assert!(error.to_string().contains("EULA acceptance"));
@@ -666,7 +657,7 @@ public static void main(String[] args) {
     #[test]
     fn test_server_is_local_by_default_and_allows_explicit_bind_override() {
         let temp = TempDir::new("server_bind");
-        let mut config = NeoForgeConfig::default();
+        let mut config = GameConfig::default();
         config.server.eula = true;
         prepare_server_files(&config, temp.path(), &temp.path().join("port")).unwrap();
         let properties = fs::read_to_string(temp.path().join("server.properties")).unwrap();
@@ -684,7 +675,7 @@ public static void main(String[] args) {
     #[test]
     fn test_server_disables_sync_chunk_writes_by_default_and_allows_override() {
         let temp = TempDir::new("server_sync_chunk_writes");
-        let mut config = NeoForgeConfig::default();
+        let mut config = GameConfig::default();
         config.server.eula = true;
         prepare_server_files(&config, temp.path(), &temp.path().join("port")).unwrap();
         let properties = fs::read_to_string(temp.path().join("server.properties")).unwrap();

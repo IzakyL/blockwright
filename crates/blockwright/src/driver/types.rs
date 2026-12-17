@@ -54,7 +54,7 @@ pub(crate) struct InstanceLaunchResult {
 }
 
 impl InstanceLaunchResult {
-    pub(crate) fn from_neoforge_plan(plan: &LaunchPlan) -> Self {
+    pub(crate) fn from_plan(plan: &LaunchPlan) -> Self {
         Self {
             instance_id: plan.instance_id.clone(),
             role: plan.role,

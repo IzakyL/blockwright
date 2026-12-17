@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::config::NeoForgeConfig;
+use crate::config::{GameConfig, Loader};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use urlencoding::encode;
@@ -14,13 +14,14 @@ pub(crate) const NEOFORGE_MAVEN_BASE: &str = "https://maven.neoforged.net/releas
 pub(crate) const NEOFORGE_GROUP_PATH: &str = "net/neoforged/neoforge";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResolvedNeoForgeVersions {
+pub struct ResolvedVersions {
+    pub loader: Loader,
     pub minecraft_version: String,
     pub loader_version: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NeoForgeRuntimeRequirements {
+pub struct RuntimeRequirements {
     pub java_runtime: String,
     pub minimum_java: u16,
     pub managed_agent_minecraft: String,
@@ -28,17 +29,49 @@ pub struct NeoForgeRuntimeRequirements {
     pub managed_agent_java_release: u16,
 }
 
-pub async fn resolve_versions(neoforge: &NeoForgeConfig) -> Result<ResolvedNeoForgeVersions> {
-    let minecraft_version = neoforge.minecraft_version.clone();
-    let loader_version =
-        resolve_loader_version(&neoforge.loader_version, &minecraft_version).await?;
+impl ResolvedVersions {
+    pub fn client_id(&self) -> String {
+        match self.loader {
+            Loader::Forge => format!("{}-forge-{}", self.minecraft_version, self.loader_version),
+            Loader::NeoForge => format!("neoforge-{}", self.loader_version),
+        }
+    }
+
+    pub fn group_path(&self) -> &'static str {
+        match self.loader {
+            Loader::Forge => "net/minecraftforge/forge",
+            Loader::NeoForge => NEOFORGE_GROUP_PATH,
+        }
+    }
+
+    pub fn artifact_version(&self) -> String {
+        match self.loader {
+            Loader::Forge => format!("{}-{}", self.minecraft_version, self.loader_version),
+            Loader::NeoForge => self.loader_version.clone(),
+        }
+    }
+}
+
+pub async fn resolve_versions(game: &GameConfig) -> Result<ResolvedVersions> {
+    if game.loader == Loader::Forge {
+        anyhow::ensure!(game.minecraft_version == "1.20.1" && game.loader_version == "47.4.10",
+            "Forge support requires minecraft_version = \"1.20.1\" and loader_version = \"47.4.10\"");
+        return Ok(ResolvedVersions {
+            loader: Loader::Forge,
+            minecraft_version: game.minecraft_version.clone(),
+            loader_version: game.loader_version.clone(),
+        });
+    }
+    let minecraft_version = game.minecraft_version.clone();
+    let loader_version = resolve_loader_version(&game.loader_version, &minecraft_version).await?;
     let minecraft_version = if minecraft_version == "latest" {
         minecraft_version_from_loader(&loader_version)
     } else {
         minecraft_version
     };
 
-    Ok(ResolvedNeoForgeVersions {
+    Ok(ResolvedVersions {
+        loader: Loader::NeoForge,
         minecraft_version,
         loader_version,
     })
@@ -133,29 +166,32 @@ fn loader_version_prefix_for_minecraft(minecraft_version: &str) -> String {
         + "."
 }
 
-pub async fn ensure_installer(
-    store_dir: &Path,
-    versions: &ResolvedNeoForgeVersions,
-) -> Result<PathBuf> {
-    let filename = format!("neoforge-{}-installer.jar", versions.loader_version);
+pub async fn ensure_installer(store_dir: &Path, versions: &ResolvedVersions) -> Result<PathBuf> {
+    let version = versions.artifact_version();
+    let id = versions.loader.id();
+    let filename = format!("{id}-{version}-installer.jar");
     let jar_path = store_dir
-        .join("neoforge")
+        .join(id)
         .join("installer")
-        .join(&versions.loader_version)
+        .join(&version)
         .join(filename);
     if jar_path.exists() {
         return Ok(jar_path);
     }
 
+    let base = match versions.loader {
+        Loader::Forge => "https://maven.minecraftforge.net",
+        Loader::NeoForge => NEOFORGE_MAVEN_BASE,
+    };
     let url = format!(
-        "{NEOFORGE_MAVEN_BASE}/{}/{}/neoforge-{}-installer.jar",
-        NEOFORGE_GROUP_PATH,
-        encode(&versions.loader_version),
-        encode(&versions.loader_version)
+        "{base}/{}/{}/{id}-{}-installer.jar",
+        versions.group_path(),
+        encode(&version),
+        encode(&version)
     );
     crate::http::download(&url, &jar_path)
         .await
-        .with_context(|| format!("failed to download NeoForge installer from {url}"))?;
+        .with_context(|| format!("failed to download {id} installer from {url}"))?;
 
     Ok(jar_path)
 }
@@ -165,12 +201,18 @@ const AGENT_MINECRAFT: &str = "[1.21.1]";
 const AGENT_LOADER: &str = "[21.1.233,)";
 const AGENT_JAVA_RELEASE: u16 = 21;
 
-pub fn runtime_requirements(
-    neoforge: &NeoForgeConfig,
-    resolved: &ResolvedNeoForgeVersions,
-) -> NeoForgeRuntimeRequirements {
-    NeoForgeRuntimeRequirements {
-        java_runtime: neoforge.java.runtime.clone(),
+pub fn runtime_requirements(game: &GameConfig, resolved: &ResolvedVersions) -> RuntimeRequirements {
+    if resolved.loader == Loader::Forge {
+        return RuntimeRequirements {
+            java_runtime: game.java.runtime.clone(),
+            minimum_java: 17,
+            managed_agent_minecraft: "[1.20.1]".into(),
+            managed_agent_loader: "[47.4.10]".into(),
+            managed_agent_java_release: 17,
+        };
+    }
+    RuntimeRequirements {
+        java_runtime: game.java.runtime.clone(),
         minimum_java: required_java(&resolved.minecraft_version).max(AGENT_JAVA_RELEASE),
         managed_agent_minecraft: AGENT_MINECRAFT.to_string(),
         managed_agent_loader: AGENT_LOADER.to_string(),
@@ -200,6 +242,27 @@ fn required_java(minecraft_version: &str) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn forge_uses_installer_coordinates_and_client_profile_id() {
+        let config = GameConfig {
+            loader: Loader::Forge,
+            minecraft_version: "1.20.1".into(),
+            loader_version: "47.4.10".into(),
+            ..Default::default()
+        };
+        let target = resolve_versions(&config).await.unwrap();
+        assert_eq!(target.client_id(), "1.20.1-forge-47.4.10");
+        assert_eq!(target.group_path(), "net/minecraftforge/forge");
+        assert_eq!(target.artifact_version(), "1.20.1-47.4.10");
+        assert_eq!(runtime_requirements(&config, &target).minimum_java, 17);
+        assert!(resolve_versions(&GameConfig {
+            loader: Loader::Forge,
+            ..Default::default()
+        })
+        .await
+        .is_err());
+    }
 
     #[test]
     fn infers_java_from_the_minecraft_version() {

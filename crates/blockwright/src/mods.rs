@@ -309,7 +309,10 @@ pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
         }
     }
 
-    let manifest = loaded.root.join(MANIFEST);
+    let manifest = loaded.root.join(match loaded.config.game.loader {
+        crate::config::Loader::NeoForge => MANIFEST,
+        crate::config::Loader::Forge => ".blockwright/forge/mods.json",
+    });
     if let Some(parent) = manifest.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
@@ -421,6 +424,24 @@ mod tests {
 
     fn manifest(project: &Project) -> BTreeMap<String, Vec<PathBuf>> {
         serde_json::from_slice(&fs::read(project.root.join(MANIFEST)).unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn forge_sync_preserves_the_neoforge_manifest() {
+        let project = project("mods-sync-forge");
+        let neo = load(&project, "[neoforge]");
+        let neo_report = sync(&[neo]).await.unwrap();
+        let forge = load(
+            &project,
+            "[forge]\nminecraft_version='1.20.1'\nloader_version='47.4.10'",
+        );
+        let report = sync(&[forge]).await.unwrap();
+        assert_eq!(
+            report.manifest,
+            project.root.join(".blockwright/forge/mods.json")
+        );
+        assert_ne!(neo_report.manifest, report.manifest);
+        assert_eq!(manifest(&project), neo_report.mods);
     }
 
     #[tokio::test]
