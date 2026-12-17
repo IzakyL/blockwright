@@ -24,6 +24,15 @@ export function liveConfig(name: string): string {
   return path.join(LIVE_DIR, name);
 }
 
+/** Run the same visual assertions on the configured Forge pair or the default NeoForge client. */
+export function visualGameOptions(neoConfig = "blockwright-offscreen.toml") {
+  const config = process.env.BW_FORGE_CONFIG;
+  const agentMod = process.env.BW_FORGE_AGENT;
+  return config
+    ? { cwd: LIVE_DIR, config, loader: "forge" as const, server: { agentMod }, client: { agentMod } }
+    : { cwd: LIVE_DIR, config: liveConfig(neoConfig) };
+}
+
 /** Launch a lone server, run `body` on it (raw instance and prefab handle) once it is ready, and tear it down whatever happens. */
 export async function withServer<T>(
   options: InstanceLaunchOptions,
