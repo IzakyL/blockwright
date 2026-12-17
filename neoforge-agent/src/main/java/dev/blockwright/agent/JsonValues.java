@@ -122,27 +122,23 @@ final class JsonValues {
                 return truncated();
             }
             nodes++;
-            switch (value) {
-                case Boolean flag -> {
-                    return new JsonPrimitive(flag);
-                }
-                case Number number -> {
-                    return number(number);
-                }
-                case CharSequence text -> {
-                    return new JsonPrimitive(clip(text.toString()));
-                }
-                case Character character -> {
-                    return new JsonPrimitive(character.toString());
-                }
-                case Enum<?> constant -> {
-                    return new JsonPrimitive(constant.name());
-                }
-                case JsonElement element -> {
-                    return element;
-                }
-                default -> {
-                }
+            if (value instanceof Boolean flag) {
+                return new JsonPrimitive(flag);
+            }
+            if (value instanceof Number number) {
+                return number(number);
+            }
+            if (value instanceof CharSequence text) {
+                return new JsonPrimitive(clip(text.toString()));
+            }
+            if (value instanceof Character character) {
+                return new JsonPrimitive(character.toString());
+            }
+            if (value instanceof Enum<?> constant) {
+                return new JsonPrimitive(constant.name());
+            }
+            if (value instanceof JsonElement element) {
+                return element;
             }
             boolean container = value instanceof Map<?, ?> || value instanceof Iterable<?>
                 || value.getClass().isArray() || value instanceof Record;
@@ -160,12 +156,16 @@ final class JsonValues {
             }
             active.put(value, Boolean.TRUE);
             try {
-                return switch (value) {
-                    case Map<?, ?> map -> map(map, depth);
-                    case Iterable<?> items -> items(items, items instanceof Collection<?> sized ? sized.size() : -1, depth);
-                    case Record record -> record(record, depth);
-                    default -> array(value, depth);
-                };
+                if (value instanceof Map<?, ?> map) {
+                    return map(map, depth);
+                }
+                if (value instanceof Iterable<?> items) {
+                    return items(items, items instanceof Collection<?> sized ? sized.size() : -1, depth);
+                }
+                if (value instanceof Record record) {
+                    return record(record, depth);
+                }
+                return array(value, depth);
             } catch (Throwable error) {
                 JsonObject failed = new JsonObject();
                 failed.addProperty("$class", value.getClass().getName());
