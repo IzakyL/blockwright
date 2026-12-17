@@ -18,9 +18,15 @@ import java.util.Set;
 
 final class SnippetFileManager extends ForwardingJavaFileManager<JavaFileManager> {
     private final SnippetModules.Index index;
+    private final SnippetMappings mappings;
 
     SnippetFileManager(JavaFileManager delegate, SnippetModules.Index index) {
+        this(delegate, index, null);
+    }
+
+    SnippetFileManager(JavaFileManager delegate, SnippetModules.Index index, SnippetMappings mappings) {
         super(delegate);
+        this.mappings = mappings;
         this.index = index;
     }
 
@@ -30,21 +36,31 @@ final class SnippetFileManager extends ForwardingJavaFileManager<JavaFileManager
         Iterable<JavaFileObject> delegated = super.list(location, packageName, kinds, recurse);
         if (location != StandardLocation.CLASS_PATH
             || !kinds.contains(JavaFileObject.Kind.CLASS)
-            || index.packageCount() == 0) {
+            || (mappings == null && index.packageCount() == 0)) {
             return delegated;
         }
         List<JavaFileObject> merged = new ArrayList<>();
         Set<String> taken = new LinkedHashSet<>();
         for (JavaFileObject file : delegated) {
-            merged.add(file);
             String binaryName = binaryNameOf(location, file);
+            if (mappings != null && binaryName != null && file.getKind() == JavaFileObject.Kind.CLASS) {
+                merged.add(new ModuleClass(new SnippetModules.Entry(binaryName, "classpath",
+                    binaryName.replace('.', '/') + ".class", () -> {
+                        try (InputStream input = file.openInputStream()) {
+                            return mappings.toNamed(input.readAllBytes());
+                        }
+                    })));
+            } else {
+                merged.add(file);
+            }
             if (binaryName != null) {
                 taken.add(binaryName);
             }
         }
         for (SnippetModules.Entry entry : index.classes(packageName, recurse)) {
             if (taken.add(entry.binaryName())) {
-                merged.add(new ModuleClass(entry));
+                merged.add(new ModuleClass(mappings == null ? entry : new SnippetModules.Entry(
+                    entry.binaryName(), entry.moduleName(), entry.resourceName(), () -> mappings.toNamed(entry.read()))));
             }
         }
         return merged;

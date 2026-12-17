@@ -158,6 +158,7 @@ final class TaskCompiler {
     }
 
     private final ClassLoader parent;
+    private final SnippetMappings mappings;
     private final Object compileLock = new Object();
     private final Map<String, CompiledTask> tasks = lru(TASK_CACHE);
     private final Map<String, Module> moduleCache = lru(MODULE_CACHE);
@@ -168,6 +169,11 @@ final class TaskCompiler {
     }
 
     TaskCompiler(ClassLoader parent) {
+        this(parent, SnippetMappings.configured());
+    }
+
+    TaskCompiler(ClassLoader parent, SnippetMappings mappings) {
+        this.mappings = mappings;
         this.parent = parent;
     }
 
@@ -269,7 +275,7 @@ final class TaskCompiler {
             if (!classes.containsKey(TASK_CLASS)) {
                 throw new CompileException("a task must declare a top-level class named Task in the default package. expected shape: " + SHAPE);
             }
-            CodeLoader loader = new CodeLoader("blockwright-task", parent, SnippetModules.linkLoader(), loaders(against), classes);
+            CodeLoader loader = new CodeLoader("blockwright-task", parent, SnippetModules.linkLoader(), loaders(against), runtimeClasses(classes, against));
             Method entry;
             try {
                 Class<?> type = loader.loadClass(TASK_CLASS);
@@ -383,7 +389,7 @@ final class TaskCompiler {
                 throw new CompileException("module class " + className + " is in a reserved package (java.*, dev.blockwright.*)");
             }
         }
-        CodeLoader loader = new CodeLoader("blockwright-module-" + name, parent, SnippetModules.linkLoader(), loaders(against), classes);
+        CodeLoader loader = new CodeLoader("blockwright-module-" + name, parent, SnippetModules.linkLoader(), loaders(against), runtimeClasses(classes, against));
         module = new Module(name, version, java.util.Collections.unmodifiableMap(new TreeMap<>(sorted)), Map.copyOf(classes),
             List.copyOf(against), millis, loader);
         synchronized (moduleCache) {
@@ -467,6 +473,15 @@ final class TaskCompiler {
         return SnippetModules.index().describe() + "; " + SnippetClasspath.entries().size() + " file classpath entries";
     }
 
+    // Retain named module bytes for subsequent javac calls. Only class loaders see SRG names.
+    private Map<String, byte[]> runtimeClasses(Map<String, byte[]> classes, List<Module> against) {
+        if (mappings == null) return classes;
+        Map<String, byte[]> visible = new LinkedHashMap<>();
+        for (Module module : against) visible.putAll(module.classes);
+        visible.putAll(classes);
+        return mappings.toRuntime(classes, visible, SnippetModules.linkLoader());
+    }
+
     // ---- javac ----
 
     private Map<String, byte[]> compile(List<Source> files, List<Module> against) throws CompileException {
@@ -477,7 +492,7 @@ final class TaskCompiler {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         Map<String, byte[]> classes = new LinkedHashMap<>();
         try (StandardJavaFileManager standard = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
-            JavaFileManager manager = new Capture(new Visibility(new SnippetFileManager(standard, SnippetModules.index()), against), classes);
+            JavaFileManager manager = new Capture(new Visibility(new SnippetFileManager(standard, SnippetModules.index(), mappings), against), classes);
             List<String> options = new ArrayList<>(List.of("-proc:none", "-nowarn", "-g", "-Xlint:none"));
             String classpath = SnippetClasspath.joined();
             if (!classpath.isEmpty()) {
