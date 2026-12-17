@@ -11,14 +11,18 @@ import { LIVE_DIR, liveConfig } from "./helpers";
  * audio track carries that mix. (Capture, waits and muxing as such are live/minecraft-media.spec.ts.)
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright.toml") });
+const config = process.env.BW_FORGE_CONFIG;
+const agentMod = process.env.BW_FORGE_AGENT;
+const test = createGameTest(config
+  ? { cwd: LIVE_DIR, config, loader: "forge", server: { agentMod }, client: { agentMod } }
+  : { cwd: LIVE_DIR, config: liveConfig("blockwright.toml") });
 
 const NOTE_EVENT = "minecraft:block.note_block.harp";
 const NOTE_SAMPLE = "minecraft:note/harp2";
 const NOTE_SUBTITLE = "Note Block plays";
 const NOTE_POSITION = { x: 100.5, y: -60, z: 100.5 };
 const PLAY_NOTE = `playsound ${NOTE_EVENT} master @a ${NOTE_POSITION.x} ${NOTE_POSITION.y} ${NOTE_POSITION.z} 1 1`;
-const OUT = path.join(LIVE_DIR, "test-results", "sound");
+const OUT = path.join(LIVE_DIR, "test-results", config ? "forge-sound" : "sound");
 
 test("the sounds a real client played read back with their sample, source, volume and attenuation", async ({ server, client }, testInfo) => {
   test.setTimeout(900_000);

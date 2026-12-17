@@ -39,6 +39,10 @@ public final class ClientAudio {
     private ClientAudio() {
     }
 
+    public static boolean enabled() {
+        return AgentTrace.isEnabled();
+    }
+
     /** Opens the loopback device the sound engine uses in place of a real one. */
     public static long openDevice() {
         long opened = SOFTLoopback.alcLoopbackOpenDeviceSOFT((CharSequence) null);

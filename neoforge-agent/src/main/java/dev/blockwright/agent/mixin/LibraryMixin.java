@@ -3,7 +3,6 @@ package dev.blockwright.agent.mixin;
 import com.mojang.blaze3d.audio.Library;
 
 import dev.blockwright.agent.ClientAudio;
-import dev.blockwright.agent.ClientOffscreen;
 
 import java.nio.IntBuffer;
 
@@ -20,36 +19,36 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class LibraryMixin {
     @Inject(method = "openDeviceOrFallback", at = @At("HEAD"), cancellable = true)
     private static void blockwright$openLoopback(String name, CallbackInfoReturnable<Long> info) {
-        if (ClientOffscreen.enabled()) {
+        if (ClientAudio.enabled()) {
             info.setReturnValue(ClientAudio.openDevice());
         }
     }
 
     @Redirect(
         method = "init",
-        at = @At(value = "INVOKE", target = "Lorg/lwjgl/openal/ALC10;alcCreateContext(JLjava/nio/IntBuffer;)J")
+        at = @At(value = "INVOKE", remap = false, target = "Lorg/lwjgl/openal/ALC10;alcCreateContext(JLjava/nio/IntBuffer;)J")
     )
     private long blockwright$createContext(long device, IntBuffer attributes) {
-        return ClientOffscreen.enabled()
+        return ClientAudio.enabled()
             ? ClientAudio.createContext(device, attributes)
             : ALC10.alcCreateContext(device, attributes);
     }
 
     @Redirect(
         method = "setHrtf",
-        at = @At(value = "INVOKE", target = "Lorg/lwjgl/openal/SOFTHRTF;alcResetDeviceSOFT(JLjava/nio/IntBuffer;)Z")
+        at = @At(value = "INVOKE", remap = false, target = "Lorg/lwjgl/openal/SOFTHRTF;alcResetDeviceSOFT(JLjava/nio/IntBuffer;)Z")
     )
     private boolean blockwright$resetDevice(long device, IntBuffer attributes) {
-        return ClientOffscreen.enabled()
+        return ClientAudio.enabled()
             ? ClientAudio.resetDevice(device, attributes)
             : SOFTHRTF.alcResetDeviceSOFT(device, attributes);
     }
 
     @Redirect(
         method = "cleanup",
-        at = @At(value = "INVOKE", target = "Lorg/lwjgl/openal/ALC10;alcCloseDevice(J)Z")
+        at = @At(value = "INVOKE", remap = false, target = "Lorg/lwjgl/openal/ALC10;alcCloseDevice(J)Z")
     )
     private boolean blockwright$closeDevice(long device) {
-        return ClientOffscreen.enabled() ? ClientAudio.closeDevice(device) : ALC10.alcCloseDevice(device);
+        return ClientAudio.enabled() ? ClientAudio.closeDevice(device) : ALC10.alcCloseDevice(device);
     }
 }

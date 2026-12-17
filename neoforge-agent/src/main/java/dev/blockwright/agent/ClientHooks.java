@@ -33,15 +33,23 @@ final class ClientHooks {
 
     // Minecraft 1.20.1 does not pass the attenuation range to its listener.
     private static void played(SoundInstance sound, WeighedSoundEvents events) {
-        played(sound, events, Float.NaN);
+        publish(sound, events, Float.NaN, true);
     }
 
     private static void played(SoundInstance sound, WeighedSoundEvents events, float range) {
+        publish(sound, events, range, false);
+    }
+
+    private static void publish(SoundInstance sound, WeighedSoundEvents events, float range, boolean inferRange) {
         if (!Hooks.SOUND_PLAYED.active()) {
             return;
         }
         SoundPlayed event;
         try {
+            // Match SoundEngine.play before category volume is applied.
+            if (inferRange && sound.getAttenuation() != SoundInstance.Attenuation.NONE && sound.getSound() != null) {
+                range = Math.max(sound.getVolume(), 1.0F) * sound.getSound().getAttenuationDistance();
+            }
             Component subtitle = events == null ? null : events.getSubtitle();
             event = new SoundPlayed(
                 sound, events,
