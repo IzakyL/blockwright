@@ -2,6 +2,8 @@ package blockwright.minecraft.core;
 
 import static blockwright.minecraft.core.Values.obj;
 
+import dev.blockwright.api.MemberNames;
+
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -76,23 +78,24 @@ public final class Symbols {
     private static String resolveByDescriptor(Class<?> type, String method, String descriptor, boolean isStatic)
         throws Throwable {
         MethodType signature = MethodType.fromMethodDescriptorString(descriptor, type.getClassLoader());
+        String runtime = MemberNames.method(type, method, signature);
         MethodHandles.Lookup lookup = MethodHandles.lookup();
         if (isStatic) {
-            lookup.findStatic(type, method, signature);
+            lookup.findStatic(type, runtime, signature);
         } else {
-            lookup.findVirtual(type, method, signature);
+            lookup.findVirtual(type, runtime, signature);
         }
         return method + descriptor;
     }
 
     private static String resolveByName(Class<?> type, String method) throws NoSuchMethodException {
-        return Reflect.findMethodNamed(type, method).toGenericString();
+        return Reflect.signature(Reflect.findMethodNamed(type, method));
     }
 
     private static Field resolveField(Class<?> type, String name) throws NoSuchFieldException {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             try {
-                return current.getDeclaredField(name);
+                return current.getDeclaredField(MemberNames.field(current, name));
             } catch (NoSuchFieldException ignored) {
             }
         }

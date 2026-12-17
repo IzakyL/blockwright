@@ -1,5 +1,7 @@
 package blockwright.minecraft.core;
 
+import dev.blockwright.api.MemberNames;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
@@ -21,14 +23,14 @@ public final class Suggest {
     public static String fields(Class<?> type, String name) {
         try {
             for (Method method : methodsOf(type)) {
-                if (method.getName().equals(name) && method.getParameterCount() == 0) {
+                if (MemberNames.source(method).equals(name) && method.getParameterCount() == 0) {
                     return "; " + name + " is a method, write it as " + name + "()";
                 }
             }
             Set<String> names = new LinkedHashSet<>();
             for (Class<?> current = type; current != null; current = current.getSuperclass()) {
                 for (Field field : current.getDeclaredFields()) {
-                    names.add(field.getName());
+                    names.add(MemberNames.source(field));
                 }
             }
             List<String> near = near(names, name);
@@ -45,8 +47,8 @@ public final class Suggest {
             Set<String> overloads = new LinkedHashSet<>();
             Set<String> names = new LinkedHashSet<>();
             for (Method method : methods) {
-                names.add(method.getName());
-                if (method.getName().equals(name)) {
+                names.add(MemberNames.source(method));
+                if (MemberNames.source(method).equals(name)) {
                     overloads.add(signature(method));
                 }
             }
@@ -55,7 +57,7 @@ public final class Suggest {
             }
             for (Class<?> current = type; current != null; current = current.getSuperclass()) {
                 for (Field field : current.getDeclaredFields()) {
-                    if (field.getName().equals(name)) {
+                    if (MemberNames.source(field).equals(name)) {
                         return "; " + name + " is a field, read it without ()";
                     }
                 }
@@ -86,7 +88,7 @@ public final class Suggest {
     }
 
     private static String signature(Method method) {
-        StringBuilder text = new StringBuilder(method.getName()).append('(');
+        StringBuilder text = new StringBuilder(MemberNames.source(method)).append('(');
         Class<?>[] parameters = method.getParameterTypes();
         for (int i = 0; i < parameters.length; i++) {
             text.append(i == 0 ? "" : ", ").append(parameters[i].getSimpleName());

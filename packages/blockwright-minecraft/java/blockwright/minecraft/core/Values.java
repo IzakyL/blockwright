@@ -1,5 +1,7 @@
 package blockwright.minecraft.core;
 
+import dev.blockwright.api.MemberNames;
+
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -320,7 +322,7 @@ public final class Values {
                 continue;
             }
             for (Field field : declared) {
-                String name = field.getName();
+                String name = MemberNames.source(field);
                 if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()
                     || name.startsWith("this$") || name.startsWith("$") || fields.containsKey(name)) {
                     continue;

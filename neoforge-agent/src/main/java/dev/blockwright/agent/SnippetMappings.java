@@ -27,13 +27,40 @@ import java.util.Set;
  * Forge 1.20.1 keeps class names but renames members in production. Read class headers lazily,
  * without loading or initializing game classes (including client-only types on a server).
  */
-final class SnippetMappings {
+public final class SnippetMappings {
     private record Member(String owner, String name, String descriptor) {}
 
     private final Map<Member, String> runtime = new HashMap<>();
     private final Map<String, String> named = new HashMap<>();
 
+    private static final class Active {
+        static final SnippetMappings INSTANCE = load();
+    }
+
     static SnippetMappings configured() {
+        return Active.INSTANCE;
+    }
+
+    public static String sourceName(String runtimeName) {
+        SnippetMappings mappings = configured();
+        return mappings == null ? runtimeName : mappings.named.getOrDefault(runtimeName, runtimeName);
+    }
+
+    public static String runtimeName(Class<?> owner, String name, String descriptor) {
+        SnippetMappings mappings = configured();
+        if (mappings == null) return name;
+        return mappings.reflect(owner, name, descriptor);
+    }
+
+    String reflect(Class<?> owner, String name, String descriptor) {
+        if (descriptor.equals("-")) {
+            return runtime.getOrDefault(new Member(Type.getInternalName(owner), name, descriptor), name);
+        }
+        RuntimeNames names = new RuntimeNames(Map.of(), owner.getClassLoader());
+        return names.mapMethodName(Type.getInternalName(owner), name, descriptor);
+    }
+
+    private static SnippetMappings load() {
         String path = System.getProperty("blockwright.mappings");
         if (path == null) return null;
         try {

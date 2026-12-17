@@ -100,6 +100,14 @@ nested classes in the same source are fine. Return value:
 After a cancel, deadline or disconnect the run's returned stage is cancelled (`toCompletableFuture().cancel`), a
 `worker` thread still inside `run` is interrupted, and late results are dropped.
 
+## Reflection
+
+On Forge 1.20.1 the compiler translates Minecraft member references between Mojang names and runtime SRG
+names. String literals used in reflection need the same translation. Use `dev.blockwright.api.MemberNames`
+for direct Java reflection. `field(declaringClass, name)` and `method(owner, name, methodType)` return runtime
+names. `source(member)` returns the Mojang name. Unmapped members keep their names. The Minecraft prefab's
+`reflect` operations already perform these translations.
+
 ## Context
 
 | Method | Notes |

@@ -11,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SnippetMappingsTest {
     @Test
+    void reflectionMapsDeclaredFieldsAndInheritedOverloads(@TempDir Path temp) throws Exception {
+        class Child extends probe.mappings.Game {}
+        SnippetMappings names = new SnippetMappings(Files.writeString(temp.resolve("names"), """
+            probe/mappings/Game f_1_ - ticks
+            probe/mappings/Game m_1_ (I)I advance
+            """));
+        assertEquals("f_1_", names.reflect(probe.mappings.Game.class, "ticks", "-"));
+        assertEquals("m_1_", names.reflect(Child.class, "advance", "(I)I"));
+        assertEquals("advance", names.reflect(Child.class, "advance", "()I"));
+        assertEquals("ticks", names.reflect(Child.class, "ticks", "-"));
+    }
+
+    @Test
     void compilesNamedModulesAndLinksTheirOverridesAndMethodReferencesInSrg(@TempDir Path temp) throws Throwable {
         Path table = Files.writeString(temp.resolve("names"), """
             probe/mappings/Game$Action m_2_ (I)I apply

@@ -14,17 +14,14 @@ import {
   MinecraftTimeoutError,
   type PlayerJson,
   reflect,
+  tick,
 } from "@izakyl/blockwright-minecraft";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft core in a real game: module shipping, JSON readers, reflection, in-game waits
  * on server ticks, client ticks and frames, and the sync policy (a client settles to a server mutation).
  */
-
-const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const OFFSCREEN = path.join(LIVE_DIR, "blockwright-offscreen.toml");
 
 test.describe.configure({ mode: "serial" });
 
@@ -33,7 +30,6 @@ interface Snapshot {
   entity: EntityJson;
   below: BlockAtJson;
   inventory: InventoryJson;
-  frozen: boolean;
 }
 
 const SNAPSHOT = defineTask<void, Snapshot>({
@@ -49,8 +45,7 @@ return Values.obj(
     "player", GameJson.player(player),
     "entity", GameJson.entity(player),
     "below", GameJson.blockAt(level, player.blockPosition().below(), false),
-    "inventory", GameJson.inventory(player),
-    "frozen", ctx.server().tickRateManager().isFrozen());`,
+    "inventory", GameJson.inventory(player));`,
   }),
 });
 
@@ -69,7 +64,7 @@ const SET_BLOCK = defineTask<{ pos: BlockPos; block: string }, BlockPos>({
     body: `
 Args args = Args.of(ctx);
 var pos = args.blockPos("pos");
-var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(args.string("block")));
+var block = BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(args.string("block")));
 ctx.server().overworld().setBlock(pos, block.defaultBlockState(), 3);
 return Sync.stamp(GameJson.pos(pos));`,
   }),
@@ -89,25 +84,16 @@ const FIVE_ITEMS = defineTask<void, unknown[]>({
   limits: { maxItems: 2 },
 });
 
-const GUI_TICKS = defineTask<void, number>({
-  name: "test.guiTicks",
-  side: "client",
-  source: javaTask({
-    imports: ["net.minecraft.client.Minecraft"],
-    body: `return ((Minecraft) ctx.client()).gui.getGuiTicks();`,
-  }),
-});
-
-test.describe("minecraft core on an offscreen pair", () => {
+test.describe("minecraft core on a live pair", () => {
   let mc: Game;
 
   test.beforeAll(async () => {
     test.setTimeout(900_000);
+    const options = visualGameOptions();
     mc = await launchGame({
-      cwd: LIVE_DIR,
-      config: OFFSCREEN,
-      server: { trace: "test-results/mc-core-server.ndjson", instance: "mc-core-s" },
-      client: { trace: "test-results/mc-core-client.ndjson", instance: "mc-core-c" },
+      ...options,
+      server: { ...options.server, trace: "test-results/mc-core-server.ndjson", instance: "mc-core-s" },
+      client: { ...options.client, trace: "test-results/mc-core-client.ndjson", instance: "mc-core-c" },
     });
   });
 
@@ -122,18 +108,19 @@ test.describe("minecraft core on an offscreen pair", () => {
     await mc.server.ensure();
     await mc.client.ensure();
 
+    const loader = mc.instances.server.loader;
     const serverModules = (await mc.instances.server.status()).modules.map((m) => m.name);
     const clientModules = (await mc.instances.client.status()).modules.map((m) => m.name);
     expect(serverModules).toEqual([CORE.name]);
     expect(clientModules).toEqual([CORE.name, CORE_CLIENT.name]);
 
     // Ensured already: nothing is sent.
-    expect(await mc.instances.client.ensureModules([CORE.spec(), CORE_CLIENT.spec()])).toEqual({ loaded: [], skipped: [CORE.name, CORE_CLIENT.name] });
+    expect(await mc.instances.client.ensureModules([CORE.spec(loader), CORE_CLIENT.spec(loader)])).toEqual({ loaded: [], skipped: [CORE.name, CORE_CLIENT.name] });
 
     // A new connection sends them again; the agent keeps the same compiled versions.
     const before = (await mc.instances.server.status()).modules[0]!.version;
     mc.instances.server.disconnect();
-    expect(await mc.instances.server.ensureModules([CORE.spec()])).toEqual({ loaded: [CORE.name], skipped: [] });
+    expect(await mc.instances.server.ensureModules([CORE.spec(loader)])).toEqual({ loaded: [CORE.name], skipped: [] });
     const after = (await mc.instances.server.status()).modules[0];
     expect(after).toMatchObject({ name: CORE.name, version: before, stale: false });
   });
@@ -206,8 +193,9 @@ test.describe("minecraft core on an offscreen pair", () => {
       { className: "net.minecraft.client.Minecraft", method: "getInstance" },
       { className: "net.minecraft.client.Minecraft", field: "screen" },
       { className: "does.not.Exist", as: "ghost" },
+      { className: "net.minecraft.client.Minecraft", method: "getInstance", static: true, descriptor: "()Lnet/minecraft/client/Minecraft;" },
     ]);
-    expect(symbols).toMatchObject({ declared: 3, missing: 1 });
+    expect(symbols).toMatchObject({ declared: 4, missing: 1 });
     expect(symbols.symbols[2]).toMatchObject({ as: "ghost", present: false });
 
     const missing = await reflect.query(mc.server, { root: { kind: "static", className: "net.minecraft.server.MinecraftServer", path: "nope" }, select: {} })
@@ -217,14 +205,15 @@ test.describe("minecraft core on an offscreen pair", () => {
   });
 
   test("waitUntil decides on server ticks in the game, frozen or not, with progress and a timeout", async () => {
-    const { frozen } = await mc.server.run(SNAPSHOT);
+    const { frozen } = await tick.status(mc.server);
     test.info().annotations.push({ type: "server", description: frozen ? "frozen" : "running" });
 
-    const start = await mc.server.waitUntil<number>({ check: "return ctx.server().getTickCount();" });
+    const check = `long t = ctx.server().getTickCount(); return t >= args.integer("until") ? t : Wait.pending(t);`;
+    const start = await mc.server.waitUntil<number>({ check, args: { until: 0 } });
     expect(start.ticks).toBe(0);
     const progress: unknown[] = [];
     const waited = await mc.server.waitUntil<number>({
-      check: `long t = ctx.server().getTickCount(); return t >= args.integer("until") ? t : Wait.pending(t);`,
+      check,
       args: { until: start.value + 6 },
       progressEvery: 2,
       onProgress: (p) => progress.push(p),
@@ -249,13 +238,16 @@ test.describe("minecraft core on an offscreen pair", () => {
   });
 
   test("waitUntil on client ticks and rendered frames", async () => {
-    const start = await mc.client.run(GUI_TICKS);
-    const byTicks = await mc.client.waitUntil<number>({
+    // Read the baseline through the same compiled check. Compiling a second task
+    // between the baseline and subscription can itself take several client ticks.
+    const waitForGuiTick = (until: number) => mc.client.waitUntil<number>({
       imports: ["net.minecraft.client.Minecraft"],
       check: `int t = ((Minecraft) ctx.client()).gui.getGuiTicks(); return t >= args.integer("until") ? t : null;`,
-      args: { until: start + 5 },
+      args: { until },
     });
-    expect(byTicks.value).toBeGreaterThanOrEqual(start + 5);
+    const start = await waitForGuiTick(0);
+    const byTicks = await waitForGuiTick(start.value + 5);
+    expect(byTicks.value).toBeGreaterThanOrEqual(start.value + 5);
     expect(byTicks.ticks).toBeGreaterThanOrEqual(4);
 
     const byFrames = await mc.client.waitUntil<boolean>({

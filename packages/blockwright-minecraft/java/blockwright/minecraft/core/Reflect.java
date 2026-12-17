@@ -1,5 +1,7 @@
 package blockwright.minecraft.core;
 
+import dev.blockwright.api.MemberNames;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -62,7 +64,7 @@ public final class Reflect {
 
         private static Invocation of(Method method, boolean isStatic, Object[] args) {
             return new Invocation(
-                method, null, method.toGenericString(), method.getReturnType() == void.class, isStatic, args);
+                method, null, signature(method), method.getReturnType() == void.class, isStatic, args);
         }
 
         private static Invocation of(MethodHandle handle, String signature, boolean isVoid, boolean isStatic, Object[] args) {
@@ -297,7 +299,7 @@ public final class Reflect {
             }
             if (returns != null && method.getReturnType() != returns) {
                 throw new NoSuchMethodException(
-                    method.toGenericString() + " returns " + method.getReturnType().getName() + ", not " + returns.getName());
+                    signature(method) + " returns " + method.getReturnType().getName() + ", not " + returns.getName());
             }
             return Invocation.of(method, isStatic, coerceAll(args, method.getParameterTypes()));
         }
@@ -366,6 +368,7 @@ public final class Reflect {
 
     private static MethodHandle lookupHandle(Class<?> owner, String name, MethodType type, boolean isStatic)
         throws NoSuchMethodException, IllegalAccessException {
+        name = MemberNames.method(owner, name, type);
         try {
             MethodHandles.Lookup full = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
             return isStatic ? full.findStatic(owner, name, type) : full.findVirtual(owner, name, type);
@@ -422,7 +425,7 @@ public final class Reflect {
         Class<?> type, Class<?> owner, String name, int arity, boolean staticOnly, List<Method> found, Set<List<Class<?>>> seen
     ) {
         for (Method method : owner.getDeclaredMethods()) {
-            if (!method.getName().equals(name) || method.getParameterCount() != arity
+            if (!matches(method, name) || method.getParameterCount() != arity
                 || (staticOnly && !Modifier.isStatic(method.getModifiers()))) {
                 continue;
             }
@@ -617,7 +620,7 @@ public final class Reflect {
         Deque<Class<?>> faces = new ArrayDeque<>();
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             for (Method method : current.getDeclaredMethods()) {
-                if (method.getName().equals(name)) {
+                if (matches(method, name)) {
                     return method;
                 }
             }
@@ -627,7 +630,7 @@ public final class Reflect {
         for (Class<?> face; (face = faces.poll()) != null; ) {
             if (visited.add(face)) {
                 for (Method method : face.getDeclaredMethods()) {
-                    if (method.getName().equals(name)) {
+                    if (matches(method, name)) {
                         return method;
                     }
                 }
@@ -662,12 +665,27 @@ public final class Reflect {
             type.getName() + "." + name + parameterNames(parameters) + " does not exist" + Suggest.methods(type, name)));
     }
 
+    static String signature(Method method) {
+        return method.toGenericString().replace("." + method.getName() + "(", "." + MemberNames.source(method) + "(");
+    }
+
+    private static boolean matches(Method method, String name) {
+        return method.getName().equals(name) || MemberNames.source(method).equals(name);
+    }
+
     private static Method declaredMethod(Class<?> type, String name, Class<?>[] parameters) {
         try {
             Method method = type.getDeclaredMethod(name, parameters);
             method.setAccessible(true);
             return method;
         } catch (NoSuchMethodException missing) {
+            // The path supplies no return type. Match overloads by their parameter types.
+            for (Method method : type.getDeclaredMethods()) {
+                if (matches(method, name) && java.util.Arrays.equals(method.getParameterTypes(), parameters)) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
             return null;
         }
     }
@@ -677,7 +695,7 @@ public final class Reflect {
         Optional<Field> found = FIELD_CACHE.computeIfAbsent(type.getName() + '#' + name, key -> {
             for (Class<?> current = type; current != null; current = current.getSuperclass()) {
                 try {
-                    Field field = current.getDeclaredField(name);
+                    Field field = current.getDeclaredField(MemberNames.field(current, name));
                     field.setAccessible(true);
                     return Optional.of(field);
                 } catch (NoSuchFieldException next) {

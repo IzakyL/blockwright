@@ -6,6 +6,7 @@ import blockwright.minecraft.core.Args;
 import blockwright.minecraft.core.Fail;
 import blockwright.minecraft.core.GameJson;
 import blockwright.minecraft.core.Handles;
+import blockwright.minecraft.core.Reflect;
 import blockwright.minecraft.core.Wait;
 import blockwright.minecraft.core.client.ClientGame;
 import dev.blockwright.api.Context;
@@ -166,8 +167,7 @@ public final class Screens {
 
     private static String tooltipText(Tooltip tooltip) {
         try {
-            Field message = Tooltip.class.getDeclaredField("message");
-            message.setAccessible(true);
+            Field message = Reflect.findField(Tooltip.class, "message");
             return text((Component) message.get(tooltip));
         } catch (ReflectiveOperationException | RuntimeException unreadable) {
             return null;
@@ -180,7 +180,10 @@ public final class Screens {
             return box.getValue();
         }
         try {
-            Method getter = child.getClass().getMethod("getValue");
+            Method getter = Reflect.findMethod(child.getClass(), "getValue");
+            if (!java.lang.reflect.Modifier.isPublic(getter.getModifiers())) {
+                return null;
+            }
             Object value = getter.invoke(child);
             return value instanceof String || value instanceof Number || value instanceof Boolean ? String.valueOf(value)
                 : value instanceof Component component ? component.getString() : null;
