@@ -95,16 +95,20 @@ pub(crate) struct LaunchCommand {
     pub env: BTreeMap<String, String>,
 }
 
-/// What a launch holds from before its instance dir is cleared until the instance is
-/// registered: the store, shared, so a gc cannot take the dir as abandoned in between; and the
-/// instance dir, exclusively, so a second launch under the same instance name cannot fill it at
-/// the same time (the registry only covers it once the first one is registered).
+/// Protect installation against store GC, and the instance directory against other
+/// drivers, including drivers using the same config from a different working directory.
 pub struct LaunchLock {
     _store: StoreLock,
-    _instance: fs::File,
+    instance: fs::File,
 }
 
 impl LaunchLock {
+    /// Once registered, allow store GC but keep exclusive use of the directory
+    /// until the driver has finished closing and reclaiming this instance.
+    pub fn into_instance_lock(self) -> fs::File {
+        self.instance
+    }
+
     fn acquire(store_dir: &Path, instance_dir: &Path) -> Result<Self> {
         let store = StoreLock::shared(store_dir)?;
         let parent = instance_dir.parent().unwrap_or(Path::new("."));
@@ -117,14 +121,14 @@ impl LaunchLock {
         let path = parent.join(format!(".{name}.lock"));
         let Some(instance) = store::lock_file(&path, store::LockMode::TryExclusive)? else {
             anyhow::bail!(
-                "another launch is already filling {}; wait for it, or launch under another \
+                "another launch is already using {}; wait for it, or launch under another \
                  instance name",
                 instance_dir.display()
             );
         };
         Ok(Self {
             _store: store,
-            _instance: instance,
+            instance,
         })
     }
 }
@@ -605,10 +609,12 @@ mod tests {
             .err()
             .unwrap()
             .to_string();
-        assert!(error.contains("already filling"), "{error}");
+        assert!(error.contains("already using"), "{error}");
         LaunchLock::acquire(&store, &tmp.path().join("instances/other")).unwrap();
 
-        drop(held);
+        let running = held.into_instance_lock();
+        assert!(LaunchLock::acquire(&store, &instance).is_err());
+        drop(running);
         // Other tests fork children; one can hold a copy of the lock's fd until it execs.
         let retry = std::iter::repeat_with(|| {
             std::thread::sleep(std::time::Duration::from_millis(20));

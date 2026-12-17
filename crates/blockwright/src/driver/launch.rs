@@ -32,6 +32,7 @@ use crate::common::validate_java_runtime;
 
 pub(crate) struct RunningInstance {
     pub(crate) plan: Arc<LaunchPlan>,
+    instance_lock: Option<std::fs::File>,
     pub(crate) sink: TraceSink,
 
     pub(crate) child: Option<Arc<Mutex<Child>>>,
@@ -123,7 +124,7 @@ pub(crate) async fn launch(
     let mut running = spawn_plan(plan.clone(), control_listener, config_path).await?;
     running.keep_instance_dir = params.keep_instance_dir;
     register_instance(&running);
-    drop(launch_lock);
+    running.instance_lock = Some(launch_lock.into_instance_lock());
     let result = InstanceLaunchResult::from_plan(&plan);
     instances
         .lock()
@@ -174,6 +175,7 @@ async fn spawn_plan(
     } = spawned;
 
     Ok(RunningInstance {
+        instance_lock: None,
         plan,
         sink,
         child: Some(child),
@@ -870,6 +872,7 @@ pub(crate) fn test_instance_with(plan: LaunchPlan) -> RunningInstance {
         "this test instance has no agent",
     ));
     RunningInstance {
+        instance_lock: None,
         plan: Arc::new(plan),
         sink,
         child: None,
