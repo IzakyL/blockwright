@@ -10,6 +10,19 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SnippetMappingsTest {
+    private record Message(String f_2_) {}
+
+    @Test
+    void recordAccessorsShareTheComponentId(@TempDir Path temp) throws Exception {
+        SnippetMappings names = new SnippetMappings(Files.writeString(temp.resolve("names"), """
+            dev/blockwright/agent/SnippetMappingsTest$Message f_2_ - content
+            probe/mappings/Game f_1_ - ticks
+            """));
+        assertEquals("f_2_", names.reflect(Message.class, "content", "()Ljava/lang/String;"));
+        assertEquals("content", names.reflect(Message.class, "content", "(I)Ljava/lang/String;"));
+        assertEquals("ticks", names.reflect(probe.mappings.Game.class, "ticks", "()I"));
+    }
+
     @Test
     void reflectionMapsDeclaredFieldsAndInheritedOverloads(@TempDir Path temp) throws Exception {
         class Child extends probe.mappings.Game {}

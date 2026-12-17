@@ -155,7 +155,13 @@ public final class SnippetMappings {
             if (owner.startsWith("java/") || owner.startsWith("[") || !visited.add(owner)) return name;
             String id = runtime.get(new Member(owner, name, descriptor));
             if (id != null) return id;
-            for (String parent : parents.computeIfAbsent(owner, this::readParents)) {
+            List<String> hierarchy = parents.computeIfAbsent(owner, this::readParents);
+            // Forge names record accessors with their component's f_ ID instead of an m_ ID.
+            if (descriptor.startsWith("()") && hierarchy.contains("java/lang/Record")) {
+                String accessor = runtime.get(new Member(owner, name, "-"));
+                if (accessor != null) return accessor;
+            }
+            for (String parent : hierarchy) {
                 String inherited = resolve(parent, name, descriptor, visited);
                 if (!inherited.equals(name)) return inherited;
             }

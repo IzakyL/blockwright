@@ -8,6 +8,7 @@ import blockwright.minecraft.core.client.ClientGame;
 import blockwright.minecraft.core.client.HeldKeys;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.access.KeyboardHandlerAccessor;
 
 import java.lang.reflect.Field;
@@ -66,7 +67,7 @@ public final class Keys {
         }
         for (Field field : mc.options.getClass().getFields()) {
             try {
-                if (keybind.equals(field.getName()) && field.get(mc.options) instanceof KeyMapping mapping) {
+                if (keybind.equals(MemberNames.source(field)) && field.get(mc.options) instanceof KeyMapping mapping) {
                     return mapping;
                 }
             } catch (IllegalAccessException ignored) {
