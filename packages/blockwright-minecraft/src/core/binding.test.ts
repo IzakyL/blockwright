@@ -143,3 +143,34 @@ test("unstamp leaves plain answers alone", () => {
   assert.deepEqual(unstamp(null), { value: null });
   assert.deepEqual(unstamp({ value: [1], $sync: { serverId: "x", epoch: 1 } }), { value: [1], mark: { serverId: "x", epoch: 1 } });
 });
+
+test("Forge uses its own adapters while sharing prefab tasks with NeoForge", () => {
+  const world = defineModule("blockwright.minecraft.world");
+  const forge = world.spec("forge");
+  const neo = world.spec();
+  const adapter = "blockwright/minecraft/world/ServerAccess.java";
+  const task = "blockwright/minecraft/world/Commands.java";
+  assert.match(forge.sources[adapter]!, /LegacyTicks/);
+  assert.match(neo.sources[adapter]!, /ServerTickRateManager/);
+  assert.equal(forge.sources[task], neo.sources[task]);
+  assert.equal(world.spec("neoforge"), neo);
+  assert.equal(world.spec("forge"), forge);
+  for (const module of [CORE, CORE_CLIENT, world, defineModule("blockwright.minecraft.client")]) {
+    for (const source of Object.values(module.spec("forge").sources)) {
+      assert.doesNotMatch(source, /import net\.neoforged\./);
+    }
+  }
+});
+
+test("a Forge instance requests Forge sources for the entire module graph", async () => {
+  const server = Object.assign(new FakeInstance("server"), { loader: "forge" as const });
+  const world = defineModule("blockwright.minecraft.world", { requires: [CORE] });
+  let loaded = false;
+  server.ensureModules = async (modules) => {
+    assert.deepEqual(modules, [CORE.spec("forge"), world.spec("forge")]);
+    loaded = true;
+    return { loaded: modules.map((module) => module.name), skipped: [] };
+  };
+  await minecraft.server(server).ensure(world);
+  assert.equal(loaded, true);
+});

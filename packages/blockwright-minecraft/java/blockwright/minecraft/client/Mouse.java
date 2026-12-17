@@ -135,11 +135,7 @@ public final class Mouse {
             return false;
         }
         setRaw(mc, rawX, rawY);
-        if (mc.isWindowActive()) {
-            handler(mc).blockwright$setAccumulatedDX(rawX - previousX);
-            handler(mc).blockwright$setAccumulatedDY(rawY - previousY);
-            mc.mouseHandler.handleAccumulatedMovement();
-        } else {
+        if (!MouseMovement.dispatch(mc, rawX - previousX, rawY - previousY)) {
             double dx = (rawX - previousX) * window.getGuiScaledWidth() / window.getScreenWidth();
             double dy = (rawY - previousY) * window.getGuiScaledHeight() / window.getScreenHeight();
             screen.mouseMoved(x, y);

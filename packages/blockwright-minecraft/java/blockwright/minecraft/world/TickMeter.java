@@ -16,11 +16,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import net.minecraft.server.MinecraftServer;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-
 /**
  * Keeps every server tick that ran the world, from {@link #start} until the game stops: the game time it ran,
  * when it began and how long it took, with nothing summed or dropped ({@link Performance} is the sampled view).
@@ -53,22 +48,7 @@ public final class TickMeter {
             return obj("installed", false, "ticks", kept.size());
         }
         List<long[]> rows = Collections.synchronizedList(new ArrayList<>());
-        long[] at = new long[5];
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, ServerTickEvent.Pre.class, event -> {
-            at[0] = System.nanoTime();
-            at[4] = System.currentTimeMillis();
-        });
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, ServerTickEvent.Post.class, event -> at[1] = System.nanoTime());
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, false, ServerTickEvent.Post.class, event -> at[2] = System.nanoTime());
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, ServerTickEvent.Post.class, event -> at[3] = System.nanoTime());
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ServerTickEvent.Post.class, event -> {
-            MinecraftServer server = event.getServer();
-            if (at[0] == 0L || !server.tickRateManager().runsNormally()) {
-                return;
-            }
-            long now = System.nanoTime();
-            rows.add(new long[] {server.overworld().getGameTime(), at[0], now - at[0], now - at[1], at[3] - at[2], at[4]});
-        });
+        TickEvents.install(rows);
         System.getProperties().put(KEY, rows);
         return obj("installed", true, "ticks", 0);
     }

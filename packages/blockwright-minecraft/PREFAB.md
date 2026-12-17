@@ -262,3 +262,14 @@ each answering `{ok}` or `{error}`, and `reflect.release` frees handles.
   time, but a pair takes ~4 GB of RAM.
 - Live UI: `live/minecraft-ui.spec.ts` drives `src/ui/` (the vanilla adapter) through `@izakyl/blockwright-ui`.
 
+
+## Forge 1.20.1
+
+The built-in modules share their Java sources in `java/`. Forge instances overlay files from
+`java-forge-1.20.1/` by package-relative path before sending a module to javac. Keep common code
+compatible with Java 17. Isolate version-specific calls in small classes with the same package and
+name on both platforms. Both agents' `compileModulesJava` tasks check the corresponding source set.
+
+The client supplies the loader on each instance, so one test process can load both variants.
+Modules with their own `root` always read from that directory. Item snapshots on Forge report
+the item's NBT text in the optional `components` field.

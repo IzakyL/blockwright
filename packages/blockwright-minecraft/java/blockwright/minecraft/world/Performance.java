@@ -62,7 +62,7 @@ public final class Performance {
         long gameTime = level.getGameTime();
         double seconds = Math.max(1e-9, (now - previous[0]) / 1e9);
         long ticks = tick - previous[1];
-        long[] times = server.getTickTimesNanos();
+        long[] times = ServerAccess.tickTimes(server);
         long total = 0;
         long max = 0;
         int counted = 0;

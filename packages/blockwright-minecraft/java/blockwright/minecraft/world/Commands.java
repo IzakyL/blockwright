@@ -67,7 +67,7 @@ public final class Commands {
         int[] code = {0};
         RconConsoleSource console = new RconConsoleSource(server);
         console.prepareForCommand();
-        CommandSourceStack source = console.createCommandSourceStack().withCallback((ok, value) -> {
+        CommandSourceStack source = ServerAccess.capture(console.createCommandSourceStack(), (ok, value) -> {
             invoked[0] = true;
             success[0] = ok;
             code[0] = value;

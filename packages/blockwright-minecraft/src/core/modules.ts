@@ -1,11 +1,15 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readModuleDir, type InstanceRole, type ModuleSpec } from "@izakyl/blockwright-client";
+import { readModuleDir, type GameLoader, type InstanceRole, type ModuleSpec } from "@izakyl/blockwright-client";
 
 /**
  * The prefab's Java lives in `java/` at the package root (next to `dist/` and `src/`, shipped through
  * package.json "files"). From `dist/core/modules.js` (and `src/core/modules.ts`) that is `../../java/`.
  */
 export const JAVA_ROOT = fileURLToPath(new URL("../../java/", import.meta.url));
+
+const FORGE_ROOT = fileURLToPath(new URL("../../java-forge-1.20.1/", import.meta.url));
 
 /** One Java module of this prefab: one package directory under `java/`, named after the package. */
 export interface PrefabModule {
@@ -16,7 +20,7 @@ export interface PrefabModule {
   /** Instance roles it may be loaded on. A module naming client classes is client-only. */
   readonly roles: readonly InstanceRole[];
   /** Its sources, read from disk once. */
-  spec(): ModuleSpec;
+  spec(loader?: GameLoader): ModuleSpec;
 }
 
 export interface DefineModuleOptions {
@@ -34,12 +38,24 @@ export interface DefineModuleOptions {
  * subdirectories, which are modules of their own, unless `recursive`).
  */
 export function defineModule(name: string, options: DefineModuleOptions = {}): PrefabModule {
-  let spec: ModuleSpec | undefined;
+  let base: ModuleSpec | undefined;
+  let forge: ModuleSpec | undefined;
+  const readOptions = options.recursive ? { recursive: true } : {};
   return {
     name,
     requires: options.requires ?? [],
     roles: options.roles ?? ["server", "client"],
-    spec: () => (spec ??= readModuleDir(options.root ?? JAVA_ROOT, name, options.recursive ? { recursive: true } : {})),
+    spec(loader) {
+      base ??= readModuleDir(options.root ?? JAVA_ROOT, name, readOptions);
+      if (loader !== "forge" || options.root !== undefined) return base;
+      if (!forge) {
+        const overrides = existsSync(join(FORGE_ROOT, ...name.split(".")))
+          ? readModuleDir(FORGE_ROOT, name, readOptions).sources
+          : {};
+        forge = { name, sources: { ...base.sources, ...overrides } };
+      }
+      return forge;
+    },
   };
 }
 

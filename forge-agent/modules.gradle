@@ -1,0 +1,26 @@
+// Mirror the JS module loader's per-file Forge overrides. Only the public agent API is visible to javac.
+def prefab = file('../packages/blockwright-minecraft')
+def common = new File(prefab, 'java')
+def forge = new File(prefab, 'java-forge-1.20.1')
+
+def api = tasks.register('apiJar', Jar) {
+    archiveClassifier = 'api'
+    destinationDirectory = layout.buildDirectory.dir('api')
+    from(sourceSets.main.output) {
+        include 'dev/blockwright/api/**'
+    }
+}
+
+sourceSets {
+    modules {
+        java.setSrcDirs([common, forge])
+        java.exclude { entry ->
+            entry.file.toPath().startsWith(common.toPath()) && new File(forge, entry.path).isFile()
+        }
+        compileClasspath = sourceSets.main.compileClasspath + files(api)
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('compileModulesJava')
+}

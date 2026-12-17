@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.ServerTickRateManager;
 
 /**
  * The server's tick rate manager ({@code /tick}): freeze, unfreeze, rate, sprint, step, and a status read.
@@ -32,7 +31,7 @@ public final class TickControl {
 
     /** {@code {frozen, sprinting, stepping, tickRate, actualRate, tick, gameTime}}. Server thread. */
     public static Map<String, Object> status(MinecraftServer server) {
-        ServerTickRateManager manager = server.tickRateManager();
+        var manager = ServerAccess.ticks(server);
         return obj(
             "frozen", manager.isFrozen(),
             "sprinting", manager.isSprinting(),
@@ -49,8 +48,8 @@ public final class TickControl {
      * runs ticks back to back). A frozen server's loop still ticks at this rate; its world does not advance.
      */
     public static double actualRate(MinecraftServer server) {
-        ServerTickRateManager manager = server.tickRateManager();
-        long average = server.getAverageTickTimeNanos();
+        var manager = ServerAccess.ticks(server);
+        long average = ServerAccess.averageNanos(server);
         if (manager.isSprinting()) {
             return average > 0 ? 1e9 / average : manager.tickrate();
         }
@@ -70,7 +69,7 @@ public final class TickControl {
     /** {@code {frozen}} (default true). */
     public static Object freeze(Context ctx, Args args) {
         MinecraftServer server = Levels.requireServer(ctx);
-        server.tickRateManager().setFrozen(args.flag("frozen", true));
+        ServerAccess.ticks(server).setFrozen(args.flag("frozen", true));
         return Sync.stamp(status(server));
     }
 
@@ -81,7 +80,7 @@ public final class TickControl {
             throw Fail.invalid("args.rate must be within [1, 10000], got " + rate);
         }
         MinecraftServer server = Levels.requireServer(ctx);
-        server.tickRateManager().setTickRate((float) rate);
+        ServerAccess.ticks(server).setTickRate((float) rate);
         return Sync.stamp(status(server));
     }
 
@@ -93,7 +92,7 @@ public final class TickControl {
     public static CompletableFuture<Object> sprint(Context ctx, Args args) {
         MinecraftServer server = Levels.requireServer(ctx);
         int ticks = (int) args.integer("ticks", 1, Integer.MAX_VALUE, 1);
-        ServerTickRateManager manager = server.tickRateManager();
+        var manager = ServerAccess.ticks(server);
         long start = gameTime(server);
         boolean wasSprinting = manager.requestGameToSprint(ticks);
         // The sprint ends (and a frozen server freezes again) at the tick after its last one; answer after that.
@@ -111,7 +110,7 @@ public final class TickControl {
     public static CompletableFuture<Object> step(Context ctx, Args args) {
         MinecraftServer server = Levels.requireServer(ctx);
         int ticks = (int) args.integer("ticks", 1, Integer.MAX_VALUE, 1);
-        ServerTickRateManager manager = server.tickRateManager();
+        var manager = ServerAccess.ticks(server);
         long start = gameTime(server);
         boolean stepped = manager.stepGameIfPaused(ticks);
         return advanced(ctx, server, args, start, ticks, () -> true, () -> {

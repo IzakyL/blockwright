@@ -17,7 +17,6 @@ import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.NumericTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
@@ -142,16 +141,28 @@ public final class Values {
         if (value instanceof Optional<?> optional) {
             value = optional.orElse(null);
         }
-        return switch (value) {
-            case null -> null;
-            case Boolean flag -> flag;
-            case Number number -> number(number);
-            case CharSequence text -> clip(text.toString());
-            case Character character -> character.toString();
-            case Enum<?> constant -> constant.name();
-            case Tag tag when !(tag instanceof CompoundTag) && !(tag instanceof Collection<?>) -> nbtScalar(tag);
-            default -> opaque(value);
-        };
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        if (value instanceof Number number) {
+            return number(number);
+        }
+        if (value instanceof CharSequence text) {
+            return clip(text.toString());
+        }
+        if (value instanceof Character character) {
+            return character.toString();
+        }
+        if (value instanceof Enum<?> constant) {
+            return constant.name();
+        }
+        if (value instanceof Tag tag && !(tag instanceof CompoundTag) && !(tag instanceof Collection<?>)) {
+            return nbtScalar(tag);
+        }
+        return opaque(value);
     }
 
     public String clip(String value) {
@@ -213,12 +224,16 @@ public final class Values {
         }
         active.put(value, Boolean.TRUE);
         try {
-            return switch (value) {
-                case CompoundTag compound -> compound(compound, depth);
-                case Map<?, ?> map -> map(map, depth);
-                case Iterable<?> items -> items(items, items instanceof Collection<?> sized ? sized.size() : -1, depth);
-                default -> value.getClass().isArray() ? array(value, depth) : fields(value, depth);
-            };
+            if (value instanceof CompoundTag compound) {
+                return compound(compound, depth);
+            }
+            if (value instanceof Map<?, ?> map) {
+                return map(map, depth);
+            }
+            if (value instanceof Iterable<?> items) {
+                return items(items, items instanceof Collection<?> sized ? sized.size() : -1, depth);
+            }
+            return value.getClass().isArray() ? array(value, depth) : fields(value, depth);
         } catch (Throwable error) {
             Map<String, Object> failed = opaqueHead(value);
             failed.put("$error", clip(String.valueOf(error)));
@@ -334,16 +349,23 @@ public final class Values {
     }
 
     private Object nbtScalar(Tag tag) {
-        return switch (tag) {
-            case EndTag end -> null;
-            // A long can exceed what a JSON reader keeps exact, so it travels as its decimal string.
-            case LongTag number -> Long.toString(number.getAsLong());
-            case FloatTag number -> number(number.getAsDouble());
-            case DoubleTag number -> number(number.getAsDouble());
-            case NumericTag number -> number.getAsLong();
-            case StringTag text -> clip(text.getAsString());
-            default -> clip(tag.getAsString());
-        };
+        if (tag instanceof EndTag) {
+            return null;
+        }
+        // A long can exceed what a JSON reader keeps exact, so it travels as its decimal string.
+        if (tag instanceof LongTag number) {
+            return Long.toString(number.getAsLong());
+        }
+        if (tag instanceof FloatTag number) {
+            return number(number.getAsDouble());
+        }
+        if (tag instanceof DoubleTag number) {
+            return number(number.getAsDouble());
+        }
+        if (tag instanceof NumericTag number) {
+            return number.getAsLong();
+        }
+        return clip(tag.getAsString());
     }
 
     private static Object number(Number number) {

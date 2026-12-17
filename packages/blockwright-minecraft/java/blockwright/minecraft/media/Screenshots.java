@@ -117,9 +117,7 @@ public final class Screenshots {
             if (++frames[0] % TERRAIN_READ_FRAMES != 0) {
                 return null;
             }
-            String current = mc.level != null && mc.levelRenderer.hasRenderedAllSections()
-                ? mc.level.getChunkSource().getLoadedChunksCount() + "/" + mc.levelRenderer.countRenderedSections()
-                : null;
+            String current = TerrainReadiness.sample(mc);
             stable[0] = current != null && current.equals(previous[0]) ? stable[0] + 1 : 0;
             previous[0] = current;
             return stable[0] >= TERRAIN_STABLE_READS ? (Object) current : Wait.pending(current);

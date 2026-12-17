@@ -129,19 +129,19 @@ public final class Levels {
 
     /** The client's current level, or null (no client, or not in a world). Read it on the client thread. */
     public static Level clientLevel() {
-        return (Level) clientField("level");
+        return (Level) clientField(ClientNames.LEVEL);
     }
 
     /** The client's local player, or null. Read it on the client thread. */
     public static Player clientPlayer() {
-        return (Player) clientField("player");
+        return (Player) clientField(ClientNames.PLAYER);
     }
 
     /** {@code net.minecraft.client.Minecraft.getInstance()} as an Object, or null on a dedicated server. */
     public static Object minecraft() {
         try {
             Class<?> type = Class.forName(MINECRAFT, false, Levels.class.getClassLoader());
-            return type.getMethod("getInstance").invoke(null);
+            return type.getMethod(ClientNames.GET_INSTANCE).invoke(null);
         } catch (ClassNotFoundException dedicated) {
             return null;
         } catch (ReflectiveOperationException error) {

@@ -16,7 +16,6 @@ import java.util.Map;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -45,7 +44,7 @@ public final class WorldQueries {
             worlds.add(obj("dimension", Levels.dimension(level), "players", level.players().size(),
                 "entities", count(level.getAllEntities()), "loadedChunks", level.getChunkSource().getLoadedChunksCount()));
         }
-        ServerTickRateManager ticks = server.tickRateManager();
+        var ticks = ServerAccess.ticks(server);
         return obj(
             "tick", server.getTickCount(),
             "gameTime", server.overworld().getGameTime(),
@@ -109,7 +108,7 @@ public final class WorldQueries {
         ServerLevel level = level(ctx, args);
         BlockPos pos = args.blockPos("pos");
         return obj("dimension", Levels.dimension(level), "pos", GameJson.pos(pos),
-            "biome", level.getBiome(pos).getRegisteredName());
+            "biome", level.getBiome(pos).unwrapKey().map(key -> key.location().toString()).orElse("[unregistered]"));
     }
 
     /** {@code {dimension, pos, chunkX, chunkZ, loaded, status?, inhabitedTime?, blockEntities?, gameTime}}; never loads a chunk. */
@@ -122,7 +121,7 @@ public final class WorldQueries {
         Map<String, Object> json = obj("dimension", Levels.dimension(level), "pos", GameJson.pos(pos),
             "chunkX", chunkX, "chunkZ", chunkZ, "loaded", chunk != null);
         if (chunk != null) {
-            json.put("status", String.valueOf(chunk.getPersistedStatus()));
+            json.put("status", ServerAccess.chunkStatus(chunk));
             json.put("inhabitedTime", chunk.getInhabitedTime());
             json.put("blockEntities", chunk.getBlockEntities().size());
         }

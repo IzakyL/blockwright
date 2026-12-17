@@ -23,8 +23,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
 
 /**
  * Game objects as JSON-ready Java values, the shapes every area reports them in (mirrored by the TS types in
@@ -98,7 +96,7 @@ public final class GameJson {
         if (blockEntity != null) {
             json.put("blockEntity", String.valueOf(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(blockEntity.getType())));
             if (nbt) {
-                json.put("nbt", nbt(blockEntity.saveWithoutMetadata(level.registryAccess()), Values.Limits.NBT));
+                json.put("nbt", nbt(ItemAccess.save(level, blockEntity), Values.Limits.NBT));
             }
         }
         return json;
@@ -117,8 +115,9 @@ public final class GameJson {
             json.put("damage", stack.getDamageValue());
             json.put("maxDamage", stack.getMaxDamage());
         }
-        if (!stack.getComponentsPatch().isEmpty()) {
-            json.put("components", Values.clip(String.valueOf(stack.getComponentsPatch()), 4096));
+        String components = ItemAccess.components(stack);
+        if (components != null) {
+            json.put("components", Values.clip(components, 4096));
         }
         return json;
     }
@@ -244,7 +243,7 @@ public final class GameJson {
             result.put("size", container.getContainerSize());
             result.put("source", "container");
         } else {
-            IItemHandler handler = Capabilities.ItemHandler.BLOCK.getCapability(level, pos, null, blockEntity, null);
+            var handler = ItemAccess.handler(level, pos, blockEntity);
             if (handler != null) {
                 slots = new ArrayList<>();
                 for (int slot = 0; slot < handler.getSlots(); slot++) {
@@ -265,7 +264,7 @@ public final class GameJson {
         result.put("isContainer", true);
         result.put("slots", slots);
         if (includeNbt && blockEntity != null) {
-            result.put("nbt", nbt(blockEntity.saveWithoutMetadata(level.registryAccess()), Values.Limits.NBT));
+            result.put("nbt", nbt(ItemAccess.save(level, blockEntity), Values.Limits.NBT));
         }
         return result;
     }

@@ -18,7 +18,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.ServerTickRateManager;
 
 /**
  * Waiting for a world condition while the world advances, decided in the game in one run.
@@ -51,7 +50,7 @@ public final class WorldWait {
         Wait.Options given = Wait.Options.of(args.object("wait"));
         // World ticks: maxTicks (and progress) count game time, whether the world sprints, runs or stands still.
         Wait.Options options = new Wait.Options(given.timeoutMs(), maxTicks, given.progressEvery(), true);
-        ServerTickRateManager manager = server.tickRateManager();
+        var manager = ServerAccess.ticks(server);
 
         long startGameTime = Wait.worldTime(server);
         long started = System.nanoTime();
