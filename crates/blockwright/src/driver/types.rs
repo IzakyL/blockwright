@@ -11,6 +11,8 @@ pub(crate) struct InstanceLaunchParams {
     pub(crate) config: Option<PathBuf>,
     pub(crate) role: InstanceRole,
     #[serde(default)]
+    pub(crate) server_id: Option<String>,
+    #[serde(default)]
     pub(crate) instance: Option<String>,
     #[serde(default)]
     pub(crate) trace: Option<String>,

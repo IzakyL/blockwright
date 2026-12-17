@@ -120,6 +120,7 @@ export class BlockwrightDriver {
       const result = await this.request<InstanceLaunchResult>(`${loader}.launch`, {
         config: options.config,
         role,
+        serverId: options.serverId,
         instance: options.instance,
         trace: options.trace,
         agentMod: options.agentMod ?? resolveBundledAgent(loader),

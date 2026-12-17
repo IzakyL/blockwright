@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BlockwrightDriver, type DriverOptions } from "./driver.js";
 import { traceLogOf, type BlockwrightInstance } from "./instance.js";
 import { closeQuietly } from "./lifecycle.js";
@@ -24,8 +25,8 @@ export interface LaunchPairOptions extends DriverOptions {
   config?: string;
   /** Loader for both instances. Defaults to NeoForge. */
   loader?: InstanceLaunchOptions["loader"];
-  server?: InstanceLaunchOptions;
-  client?: InstanceLaunchOptions;
+  server?: Omit<InstanceLaunchOptions, "serverId">;
+  client?: Omit<InstanceLaunchOptions, "serverId">;
   /** How long each instance may take to become ready; default 240000 for the server, 300000 for the client. */
   readyTimeoutMs?: { server?: number; client?: number };
   /**
@@ -136,6 +137,16 @@ async function launchOnce(
   }
   const serverOptions: InstanceLaunchOptions = { ...options.server, loader, config: options.server?.config ?? options.config };
   const clientOptions: InstanceLaunchOptions = { ...options.client, loader, config: options.client?.config ?? options.config };
+  // Independent pairs on a shared driver need distinct scratch directories. Leave
+  // explicit names and seeds alone so callers can still prepare or reuse a world.
+  if (options.driver) {
+    const id = randomUUID();
+    for (const [role, launch] of [["server", serverOptions], ["client", clientOptions]] as const) {
+      if (!launch.instance && !launch.reuseInstanceDir && !launch.keepInstanceDir) {
+        launch.instance = `${loader}-${role}-${id}`;
+      }
+    }
+  }
   const serverTimeout = options.readyTimeoutMs?.server ?? DEFAULT_SERVER_READY_TIMEOUT_MS;
   const clientTimeout = options.readyTimeoutMs?.client ?? DEFAULT_CLIENT_READY_TIMEOUT_MS;
 
@@ -143,7 +154,7 @@ async function launchOnce(
   let client: BlockwrightInstance | undefined;
   try {
     server = await driver.launch("server", serverOptions);
-    client = await driver.launch("client", clientOptions);
+    client = await driver.launch("client", { ...clientOptions, serverId: server.instanceId });
     const results = await Promise.allSettled([
       server.waitForReady({ timeoutMs: serverTimeout }),
       client.waitForReady({ timeoutMs: clientTimeout }),

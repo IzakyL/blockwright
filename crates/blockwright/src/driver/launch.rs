@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use blockwright::{
-    config::{load_config, InstanceRole},
+    config::{load_config, GameConfig, InstanceRole},
     engine::{prepare_launch, LaunchOptions, LaunchPlan},
     platform::process::ProcessTree,
     registry,
@@ -87,11 +87,11 @@ pub(crate) async fn launch(
     );
     apply_auto_connect(
         params.role,
-        loader,
-        &mut loaded.config.game.client,
+        params.server_id.as_deref(),
+        &mut loaded.config.game,
         &instances,
     )
-    .await;
+    .await?;
 
     let trace_path = params.trace.as_ref().map(|path| loaded.resolve_path(path));
     let control_listener = TcpListener::bind("127.0.0.1:0")
@@ -317,29 +317,66 @@ pub(crate) async fn stop_instance_process(
 
 async fn apply_auto_connect(
     role: InstanceRole,
-    loader: blockwright::config::Loader,
-    client: &mut blockwright::config::ClientConfig,
+    server_id: Option<&str>,
+    game: &mut GameConfig,
     instances: &SharedInstances,
-) {
+) -> Result<()> {
     if role != InstanceRole::Client {
-        return;
+        anyhow::ensure!(server_id.is_none(), "serverId is only valid for a client");
+        return Ok(());
     }
-    if let Some(port_file) = running_server_port_file(instances, loader).await {
-        client.connect_port_file = Some(port_file);
-    }
-}
 
-async fn running_server_port_file(
-    instances: &SharedInstances,
-    loader: blockwright::config::Loader,
-) -> Option<PathBuf> {
-    let state = instances.lock().await;
-    state
-        .values()
-        .filter(|instance| {
-            instance.plan.role == InstanceRole::Server && instance.plan.resolved.loader == loader
-        })
-        .find_map(|instance| instance.plan.server_port_file.clone())
+    if let Some(id) = server_id {
+        let plan = {
+            let state = instances.lock().await;
+            state
+                .get(id)
+                .with_context(|| format!("unknown serverId {id}"))?
+                .plan
+                .clone()
+        };
+        anyhow::ensure!(
+            plan.role == InstanceRole::Server,
+            "serverId {id} is not a server"
+        );
+        let target = &plan.resolved;
+        anyhow::ensure!(
+            target.loader == game.loader,
+            "serverId {id} uses a different loader"
+        );
+        // Separate server and client profiles may be intentional. Compare their resolved
+        // targets and pin any "latest" selectors before preparing the client.
+        let resolved = blockwright::loader::resolve_versions(game).await?;
+        anyhow::ensure!(
+            target.minecraft_version == resolved.minecraft_version
+                && target.loader_version == resolved.loader_version,
+            "serverId {id} runs Minecraft {} / {} {}, client requested Minecraft {} / {} {}",
+            target.minecraft_version,
+            target.loader.id(),
+            target.loader_version,
+            resolved.minecraft_version,
+            resolved.loader.id(),
+            resolved.loader_version
+        );
+        game.minecraft_version = resolved.minecraft_version;
+        game.loader_version = resolved.loader_version;
+        game.client.connect_port_file = Some(
+            plan.server_port_file
+                .clone()
+                .with_context(|| format!("serverId {id} has no port file"))?,
+        );
+    } else {
+        // Standalone clients retain discovery and their configured endpoint fallback.
+        let state = instances.lock().await;
+        game.client.connect_port_file = state
+            .values()
+            .filter(|instance| {
+                instance.plan.role == InstanceRole::Server
+                    && instance.plan.resolved.loader == game.loader
+            })
+            .find_map(|instance| instance.plan.server_port_file.clone());
+    }
+    Ok(())
 }
 
 fn register_instance(running: &RunningInstance) {
@@ -1053,33 +1090,85 @@ mod tests {
             guard.insert("server".to_string(), test_instance_with(plan));
         }
 
-        let mut client = blockwright::config::ClientConfig::default();
-        apply_auto_connect(
-            InstanceRole::Client,
-            blockwright::config::Loader::NeoForge,
-            &mut client,
-            &instances,
-        )
-        .await;
+        let mut game = GameConfig::default();
+        apply_auto_connect(InstanceRole::Client, None, &mut game, &instances)
+            .await
+            .unwrap();
         assert_eq!(
-            client.connect_port_file.as_deref(),
-            Some(std::path::Path::new("/srv/one/blockwright-server-port"))
+            game.client.connect_port_file.as_deref(),
+            Some(Path::new("/srv/one/blockwright-server-port"))
         );
+        let mut forge = GameConfig {
+            loader: blockwright::config::Loader::Forge,
+            ..Default::default()
+        };
+        apply_auto_connect(InstanceRole::Client, None, &mut forge, &instances)
+            .await
+            .unwrap();
+        assert_eq!(forge.client.connect_port_file, None);
+        let mut server = GameConfig::default();
+        apply_auto_connect(InstanceRole::Server, None, &mut server, &instances)
+            .await
+            .unwrap();
+        assert_eq!(server.client.connect_port_file, None);
+    }
 
-        assert!(
-            running_server_port_file(&instances, blockwright::config::Loader::Forge)
+    #[tokio::test]
+    async fn explicit_pair_uses_only_the_selected_server_and_checks_its_target() {
+        let instances: SharedInstances = Default::default();
+        {
+            let mut guard = instances.lock().await;
+            for id in ["first", "second"] {
+                let mut plan = test_plan(id, PathBuf::from("/nonexistent"), Vec::new());
+                plan.server_port_file = Some(PathBuf::from(id));
+                guard.insert(id.to_string(), test_instance_with(plan));
+            }
+            guard.insert("client".to_string(), test_instance(InstanceRole::Client));
+        }
+        let mut game = GameConfig {
+            loader_version: "21.1.0".into(),
+            ..Default::default()
+        };
+        for id in ["second", "first"] {
+            apply_auto_connect(InstanceRole::Client, Some(id), &mut game, &instances)
                 .await
-                .is_none()
+                .unwrap();
+            assert_eq!(
+                game.client.connect_port_file.as_deref(),
+                Some(Path::new(id))
+            );
+        }
+        for id in ["missing", "client"] {
+            assert!(
+                apply_auto_connect(InstanceRole::Client, Some(id), &mut game, &instances)
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(
+            apply_auto_connect(InstanceRole::Server, Some("first"), &mut game, &instances)
+                .await
+                .is_err()
         );
-        let mut as_server = blockwright::config::ClientConfig::default();
-        apply_auto_connect(
-            InstanceRole::Server,
-            blockwright::config::Loader::NeoForge,
-            &mut as_server,
-            &instances,
-        )
-        .await;
-        assert_eq!(as_server.connect_port_file, None);
+        game.minecraft_version = "1.21.2".into();
+        assert!(
+            apply_auto_connect(InstanceRole::Client, Some("first"), &mut game, &instances)
+                .await
+                .is_err()
+        );
+        game.minecraft_version = "1.21.1".into();
+        game.loader_version = "21.1.1".into();
+        assert!(
+            apply_auto_connect(InstanceRole::Client, Some("first"), &mut game, &instances)
+                .await
+                .is_err()
+        );
+        game.loader = blockwright::config::Loader::Forge;
+        assert!(
+            apply_auto_connect(InstanceRole::Client, Some("first"), &mut game, &instances)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -1357,18 +1446,12 @@ mod tests {
     #[tokio::test]
     async fn auto_connect_keeps_configured_endpoint_without_server() {
         let instances: SharedInstances = Default::default();
-        let mut client = blockwright::config::ClientConfig {
-            connect: Some("10.0.0.5:25565".to_string()),
-            ..Default::default()
-        };
-        apply_auto_connect(
-            InstanceRole::Client,
-            blockwright::config::Loader::NeoForge,
-            &mut client,
-            &instances,
-        )
-        .await;
-        assert_eq!(client.connect.as_deref(), Some("10.0.0.5:25565"));
-        assert_eq!(client.connect_port_file, None);
+        let mut game = GameConfig::default();
+        game.client.connect = Some("10.0.0.5:25565".to_string());
+        apply_auto_connect(InstanceRole::Client, None, &mut game, &instances)
+            .await
+            .unwrap();
+        assert_eq!(game.client.connect.as_deref(), Some("10.0.0.5:25565"));
+        assert_eq!(game.client.connect_port_file, None);
     }
 }
