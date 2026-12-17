@@ -39,10 +39,10 @@ public final class BlockwrightMod {
         String role = AgentTrace.configuredRole(entrypointRole);
         Control.start(role, client);
         OrphanGuard.startWatchdog(role);
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> AgentTrace.emit("neoforge.jvm_shutdown", role)));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> AgentTrace.emit("forge.jvm_shutdown", role)));
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
-        AgentTrace.emit("neoforge.client.setup", AgentTrace.configuredRole("client"));
+        AgentTrace.emit("forge.client.setup", AgentTrace.configuredRole("client"));
     }
 }
