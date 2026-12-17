@@ -77,6 +77,28 @@ and closes both afterwards. Ticks start frozen for deterministic tests; use
 `tick` operations when the game needs to advance. A complete configuration is in
 [examples/playwright](examples/playwright/README.md).
 
+## Forge 1.20.1 preview
+
+Development builds also support Forge 47.4.10 on Linux x64. Install a JDK 17
+and use a separate configuration file. Start with the quick start above, replace
+every `neoforge` table name with `forge`, and set `minecraft_version = "1.20.1"`
+and `loader_version = "47.4.10"`. Set `[forge.java] runtime` to the JDK 17
+executable if it is outside PATH. Clients need a display, such as Xvfb.
+
+```ts
+const test = createGameTest({ loader: "forge", config: "forge.toml" });
+```
+
+The same options work with `launchPair` and `driver.launch("server", options)`.
+For MCP pass `--loader forge --config forge.toml`. Existing configurations
+default to NeoForge. Use Minecraft 1.20.1 Mojang names in Java tasks and modules.
+The driver derives mappings from the local Forge installation.
+
+The preview covers world queries, commands, stepping, sprinting, client sync,
+inventory input and screenshots. Freezing keeps players and the server loop
+running, including independent Forge tick listeners. Advanced camera and audio
+capture hooks are currently NeoForge-only.
+
 ## MCP
 
 Install `@izakyl/blockwright-mcp` in your project and configure your MCP host:

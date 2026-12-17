@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { launchPair } from "@izakyl/blockwright-client";
-import { defineTask, input, javaTask, media, minecraft, player, screen, tick, world } from "@izakyl/blockwright-minecraft";
+import { defineTask, input, javaTask, media, minecraft, player, screen, SyncLedger, tick, world } from "@izakyl/blockwright-minecraft";
 import { LIVE_DIR, runId } from "./helpers";
 
 // Run under a display (xvfb-run on headless Linux) with a Forge 1.20.1 config and JDK 17.
@@ -27,7 +27,7 @@ test("Forge propagates frozen world updates and renders an interactive inventory
     client: { instance: `${id}-client`, agentMod },
   });
   try {
-    const { server, client } = minecraft(pair);
+    const { server, client } = minecraft(pair, { sync: new SyncLedger() });
     expect((await tick.status(server)).frozen).toBe(true);
     const result = await tick.sprint(server, 20);
     expect(result.gameTime - result.startGameTime).toBe(20);

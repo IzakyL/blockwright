@@ -9,14 +9,18 @@ and other OS/CPU combinations remain outside the supported release matrix.
 
 Use Node >=22.14 (CI exercises Node 22 and the pinned Node 24 build version),
 a Java 21 **JDK**, and a working OpenGL/EGL implementation for client launches.
-The supported game pair is Minecraft 1.21.1 + NeoForge 21.1.233. Other NeoForge
+The default game pair is Minecraft 1.21.1 + NeoForge 21.1.233. Other NeoForge
 versions are not covered by the release checks despite the agent's loader range.
+
+The experimental Minecraft 1.20.1 + Forge 47.4.10 target runs on a **JDK 17**.
+Both JDK 17 and 21 are needed to build all agents. Forge uses a desktop OpenGL
+window. Run the client under `xvfb-run -a` on headless Linux.
 
 On Ubuntu 24.04, the following covers the build and software-rendering test setup:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential pkg-config libssl-dev openjdk-21-jdk \
+sudo apt-get install -y build-essential pkg-config libssl-dev openjdk-21-jdk openjdk-17-jdk xvfb xauth \
   libegl1 libgl1 libgl1-mesa-dri libx11-6 libxrandr2 libxcursor1 libxi6 \
   libxinerama1 libxxf86vm1 libasound2t64 ffmpeg
 ```
@@ -27,7 +31,7 @@ software offscreen rendering; `device = "auto"` allows automatic device selectio
 Headless clients still need the native graphics and audio libraries.
 
 `java` is resolved from PATH. Check `java -version` and `javac -version`; both must
-be Java 21. Set `[neoforge.java] runtime` when multiple installations exist.
+match the target JDK. Set `[neoforge.java] runtime` or `[forge.java] runtime` when multiple installations exist.
 
 Use a UTF-8 locale for Linux paths containing non-ASCII characters. Minimal
 containers may default to `C`, under which Java/Javac can reject a Unicode path.

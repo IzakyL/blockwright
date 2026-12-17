@@ -18,7 +18,6 @@ export interface StopServerResult {
 
 const STOP = worldTask<Record<string, never>, { stopping: true; tick: number }>("server.stop", "ServerControl.stop", { timeoutMs: 15_000 });
 
-
 type TraceWaiter = Pick<BlockwrightInstance, "waitForTrace" | "waitForExit">;
 
 function hasTrace(instance: GameInstance): instance is GameInstance & TraceWaiter {

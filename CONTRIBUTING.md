@@ -2,7 +2,7 @@
 
 Released builds use Linux x64 and the environment described in [docs/environment.md](docs/environment.md).
 The repository pins Rust in `rust-toolchain.toml`, Node in `.nvmrc`, npm in
-`package.json`, and Gradle in both projects' checked-in wrappers. Use a Java 21 JDK.
+`package.json`, and Gradle in both projects' checked-in wrappers. Install JDKs 17 and 21. Use JDK 21 to run Gradle.
 
 Windows 11 x64 is a development candidate. Use the same pinned tools plus MSVC
 build tools, a logged-in GPU desktop and FFmpeg for client qualification. Read the
@@ -51,3 +51,15 @@ native implementations and an installation test.
 Do not commit runtime worlds, caches, credentials, local `.env` files or generated
 archives. CI scans Git history for secrets with Gitleaks. Report vulnerabilities
 using the process in [SECURITY.md](SECURITY.md).
+
+
+For the Linux Forge smoke tests, build the development bundle above, read and
+accept the Minecraft EULA, then run from the repository root with JDK 17 on PATH.
+
+```sh
+export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
+xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts --workers=1
+```
+
+The suites skip when `BW_FORGE_CONFIG` is unset. Point it at a Forge mod
+project's configuration to exercise the same checks with that project's mods.
