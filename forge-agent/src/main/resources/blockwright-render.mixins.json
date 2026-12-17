@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "blockwright.refmap.json",
+  "package": "dev.blockwright.agent.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "CameraMixin",
+    "EntityRendererMixin",
+    "FogRendererMixin",
+    "FontMixin",
+    "GameRendererMixin",
+    "GuiGraphicsMixin",
+    "InputConstantsMixin",
+    "ItemRendererMixin",
+    "LevelRendererMixin",
+    "LevelViewMixin",
+    "LibraryMixin",
+    "LoadingErrorScreenMixin",
+    "RenderTypeMixin",
+    "ToastComponentMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -22,11 +22,14 @@ legacyForge {
 }
 
 def shared = file('../neoforge-agent/src/main/java')
+def renderMixins = new groovy.json.JsonSlurper()
+    .parse(file('src/main/resources/blockwright-render.mixins.json')).client
 sourceSets.main.java.srcDir shared
 sourceSets.main.java.exclude { entry ->
     entry.file.toPath().startsWith(shared.toPath()) && (
         file("src/main/java/${entry.path}").isFile() ||
-        entry.path.contains('/mixin/') || entry.name in ['ClientPacketListenerAccessor.java', 'ClientOffscreen.java', 'ClientExit.java', 'ClientLoadingFailure.java']
+        (entry.path.contains('/mixin/') && !(entry.name - '.java' in renderMixins)) ||
+        entry.name in ['ClientPacketListenerAccessor.java', 'ClientOffscreen.java', 'ClientExit.java']
     )
 }
 
@@ -42,7 +45,7 @@ mixin {
 }
 
 tasks.named('jar') {
-    manifest.attributes('MixinConfigs': 'blockwright.access.mixins.json,blockwright-tick.mixins.json')
+    manifest.attributes('MixinConfigs': 'blockwright.access.mixins.json,blockwright-tick.mixins.json,blockwright-render.mixins.json')
 }
 
 processResources {

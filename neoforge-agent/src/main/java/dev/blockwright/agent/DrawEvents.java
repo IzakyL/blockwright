@@ -33,6 +33,7 @@ public final class DrawEvents {
     private static final Map<Object, String> RENDER_TYPE_NAMES = Collections.synchronizedMap(new IdentityHashMap<>());
     private static boolean worldPass;
     private static int nameTagDepth;
+    private static Matrix4f inverseView;
 
     private DrawEvents() {
     }
@@ -43,7 +44,16 @@ public final class DrawEvents {
         worldPass = true;
     }
 
+    public static void setWorldView(Matrix4f view) {
+        inverseView = new Matrix4f(view).invert();
+    }
+
+    private static Matrix4f worldPose(Matrix4f pose) {
+        return inverseView == null ? pose : inverseView.mul(pose, new Matrix4f());
+    }
+
     public static void endWorldPass() {
+        inverseView = null;
         worldPass = false;
     }
 
@@ -52,7 +62,7 @@ public final class DrawEvents {
     }
 
     static void endFrame() {
-        worldPass = false;
+        endWorldPass();
         nameTagDepth = 0;
     }
 
@@ -88,7 +98,7 @@ public final class DrawEvents {
             if (origin == null) {
                 return;
             }
-            Vector3f local = matrix.transformPosition(new Vector3f(x, y, 0.0F));
+            Vector3f local = worldPose(matrix).transformPosition(new Vector3f(x, y, 0.0F));
             double wx = local.x + origin.x;
             double wy = local.y + origin.y;
             double wz = local.z + origin.z;
@@ -150,7 +160,7 @@ public final class DrawEvents {
         if (origin == null || poseStack == null || stack == null || stack.isEmpty()) {
             return;
         }
-        Vector3f local = poseStack.last().pose().transformPosition(new Vector3f(0.0F, 0.0F, 0.0F));
+        Vector3f local = worldPose(poseStack.last().pose()).transformPosition(new Vector3f(0.0F, 0.0F, 0.0F));
         double x = local.x + origin.x;
         double y = local.y + origin.y;
         double z = local.z + origin.z;
@@ -177,7 +187,7 @@ public final class DrawEvents {
         if (origin == null || poseStack == null) {
             return;
         }
-        Matrix4f toWorld = poseStack.last().pose();
+        Matrix4f toWorld = worldPose(poseStack.last().pose());
         Vector3f low = toWorld.transformPosition(new Vector3f((float) minX, (float) minY, (float) minZ));
         Vector3f high = toWorld.transformPosition(new Vector3f((float) maxX, (float) maxY, (float) maxZ));
         Hooks.WORLD_DRAW.publish(new WorldDraw(kind, null, null, null,
