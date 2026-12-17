@@ -110,21 +110,26 @@ export class BlockwrightDriver {
   }
 
   async launchNeoForge(role: InstanceRole, options: InstanceLaunchOptions = {}): Promise<BlockwrightInstance> {
+    return this.launch(role, { ...options, loader: "neoforge" });
+  }
+
+  async launch(role: InstanceRole, options: InstanceLaunchOptions = {}): Promise<BlockwrightInstance> {
+    const loader = options.loader ?? "neoforge";
     this.activeLaunches++;
     try {
-      const result = await this.request<InstanceLaunchResult>("neoforge.launch", {
+      const result = await this.request<InstanceLaunchResult>(`${loader}.launch`, {
         config: options.config,
         role,
         instance: options.instance,
         trace: options.trace,
-        agentMod: options.agentMod ?? resolveBundledAgent("neoforge"),
+        agentMod: options.agentMod ?? resolveBundledAgent(loader),
         startFrozen: options.startFrozen ?? true,
         ...(options.reuseInstanceDir ? { reuseInstanceDir: true } : {}),
         ...(options.keepInstanceDir ? { keepInstanceDir: true } : {}),
       });
 
       if (this.closing) throw new Error("blockwright driver is closing");
-      const instance = new BlockwrightInstance(this, result, this.channelOptions);
+      const instance = new BlockwrightInstance(this, result, this.channelOptions, loader);
       this.instances.add(instance);
       return instance;
     } finally {
@@ -138,7 +143,7 @@ export class BlockwrightDriver {
   }
 
   /**
-   * One driver RPC over stdio: `ping`, `neoforge.launch`, `lifecycle.close` or `game.connect`. The
+   * One driver RPC over stdio: `ping`, `neoforge.launch`, `forge.launch`, `lifecycle.close` or `game.connect`. The
    * driver answers one request at a time, so requests queue and each budget starts when it is sent.
    */
   request<T = unknown>(method: DriverMethod, params?: unknown, options: RequestOptions = {}): Promise<T> {
@@ -372,13 +377,13 @@ const FORCE_CLOSE_TIMEOUT_MS = 5_000;
 const PROTOCOL_DIAGNOSTIC_LINE_LIMIT = 200;
 const MAX_PROTOCOL_DIAGNOSTICS = 100;
 
-export type DriverMethod = "ping" | "neoforge.launch" | "lifecycle.close" | "game.connect";
+export type DriverMethod = "ping" | "neoforge.launch" | "forge.launch" | "lifecycle.close" | "game.connect";
 
 /** The driver's whole stdio surface: lifecycle only. Game traffic never goes through the driver. */
-const DRIVER_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["ping", "neoforge.launch", "lifecycle.close", "game.connect"]);
+const DRIVER_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["ping", "neoforge.launch", "forge.launch", "lifecycle.close", "game.connect"]);
 
 /** Operations bounded by the game process rather than a budget; its exit ends them. */
-const UNBOUNDED_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["neoforge.launch", "lifecycle.close"]);
+const UNBOUNDED_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["neoforge.launch", "forge.launch", "lifecycle.close"]);
 
 export function resolveRequestTimeoutMs(
   method: string,

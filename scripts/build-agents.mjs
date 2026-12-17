@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { writeArtifact } from './artifact-lib.mjs';
+import { agentArtifacts, writeArtifact } from './artifact-lib.mjs';
 import { checkVersions, gradle, nativeSourceHash, root, run } from './release-lib.mjs';
 
 const version = checkVersions();
@@ -15,7 +15,7 @@ rmSync(join(output, 'manifest.json'), { force: true });
 rmSync(join(output, 'agents'), { recursive: true, force: true });
 mkdirSync(join(output, 'agents'));
 rmSync(join(output, 'third-party'), { recursive: true, force: true });
-for (const [project, name] of [['neoforge-agent', `blockwright-neoforge-agent-${version}.jar`], ['coverage-report', `blockwright-coverage-${version}.jar`]]) {
+for (const [project, name] of agentArtifacts(version)) {
   gradle(project, ['--no-daemon', ...(args.includes('--offline') ? ['--offline'] : []), 'clean', 'build']);
   const jar = join(root, project, 'build/libs', name);
   if (!statSync(jar).size) throw new Error(`Missing agent artifact: ${jar}`);

@@ -38,6 +38,8 @@ test("the tool surface keeps its names; recording is opt-in", () => {
   assert.throws(() => parseCaps("core,vison"), /unknown capability: vison/);
   assert.deepEqual(parseArgs(["--config", "a.toml", "--caps", "record", "--launch-attempts", "3"]),
     { config: "a.toml", caps: ["core", "record"], launchAttempts: 3 });
+  assert.deepEqual(parseArgs(["--loader", "forge"]), { loader: "forge" });
+  assert.throws(() => parseArgs(["--loader", "bogus"]), /--loader/);
   assert.throws(() => parseArgs(["--nope"]), /unknown argument/);
   assert.deepEqual(parseArgs(["--ui-adapter", "a.js", "--ui-adapter", "b.js"]), { uiAdapters: ["a.js", "b.js"] });
 });

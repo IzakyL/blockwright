@@ -20,6 +20,13 @@ and WSL need separate stores. The complete bundle includes both native targets
 and shared agents, with static Windows CRT; consumers need no Rust, Gradle or
 separate Visual C++ runtime. See the [candidate setup](https://github.com/IzakyL/blockwright/blob/master/docs/environment.md#windows-development-candidate).
 
+## Experimental Forge launches
+
+For a local build targeting Minecraft 1.20.1 and Forge 47.4.10, use
+`driver.launch("server", { loader: "forge", config: "forge.toml" })` with a
+`[forge]` configuration and JDK 17. Pass the same options to `launchPair`
+to select both roles. The default loader remains NeoForge.
+
 ## Example
 
 ```ts

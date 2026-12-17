@@ -34,6 +34,7 @@ export {
 } from "./errors.js";
 export type { RequestOptions, TraceEvent, WaitForReadyOptions, WaitOptions } from "./types-core.js";
 export type {
+  GameLoader,
   InstanceCloseOptions,
   InstanceCloseResult,
   InstanceLaunchOptions,

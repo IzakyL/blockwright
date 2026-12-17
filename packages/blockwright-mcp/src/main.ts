@@ -8,8 +8,9 @@ async function main(): Promise<void> {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
     process.stdout.write(`Usage: blockwright-mcp [options]
 
-Minecraft automation over MCP stdio. Requires Java 21.
+Minecraft automation over MCP stdio. Requires a JDK matching the game target.
 Released baseline: Linux x64; Windows x64 candidate.
+  --loader NAME           neoforge (default) or forge
   --config PATH           Blockwright TOML configuration
   --cwd PATH              Working directory for game instances
   --cli PATH              Override the bundled driver

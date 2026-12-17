@@ -1,6 +1,9 @@
+export type GameLoader = "forge" | "neoforge";
 export type InstanceRole = "server" | "client";
 
 export interface InstanceLaunchOptions {
+  /** Must match the config section. Defaults to NeoForge. */
+  loader?: GameLoader;
   config?: string;
   instance?: string;
   /** Trace file path; the driver picks one under the instance dir when omitted. */
@@ -14,7 +17,7 @@ export interface InstanceLaunchOptions {
   keepInstanceDir?: boolean;
 }
 
-/** What the driver's `neoforge.launch` answers. */
+/** What the driver's launch RPC answers. */
 export interface InstanceLaunchResult {
   instanceId: string;
   role: InstanceRole;

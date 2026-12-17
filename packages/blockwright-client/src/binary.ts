@@ -1,4 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
+import type { GameLoader } from "./types-launch.js";
+import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,19 +31,10 @@ export function resolveBundledBinaryPath(directory: string, platform = process.p
   return existsSync(legacy) ? legacy : undefined;
 }
 
-export function resolveBundledAgent(engine: "neoforge"): string | undefined {
+export function resolveBundledAgent(engine: GameLoader): string | undefined {
   const agentsDir = join(dirname(fileURLToPath(import.meta.url)), "agents");
   if (!existsSync(agentsDir)) return undefined;
-  const prefix = `blockwright-${engine}-agent`;
-  const jar = readdirSync(agentsDir)
-    .filter(
-      (name) =>
-        name.startsWith(prefix) &&
-        name.endsWith(".jar") &&
-        !name.endsWith("-sources.jar") &&
-        !name.endsWith("-dev.jar"),
-    )
-    .sort()
-    .at(-1);
-  return jar ? join(agentsDir, jar) : undefined;
+  const { version } = createRequire(import.meta.url)("../package.json");
+  const jar = join(agentsDir, `blockwright-${engine}-agent-${version}.jar`);
+  return existsSync(jar) ? jar : undefined;
 }

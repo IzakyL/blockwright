@@ -99,7 +99,12 @@ export function validateArtifact(directory, expected) {
   return manifest;
 }
 
-export const agentNames = version => [`blockwright-neoforge-agent-${version}.jar`, `blockwright-coverage-${version}.jar`].sort();
+export const agentArtifacts = version => [
+  ['forge-agent', `blockwright-forge-agent-${version}.jar`],
+  ['neoforge-agent', `blockwright-neoforge-agent-${version}.jar`],
+  ['coverage-report', `blockwright-coverage-${version}.jar`],
+];
+export const agentNames = version => agentArtifacts(version).map(([, name]) => name).sort();
 
 /** Validate all inputs before copying; a development bundle can deliberately contain one native target. */
 export function assembleBundle({ nativeDirectory, agentsDirectory, dist, version, sourceHash, targetNames = Object.keys(targets), complete = true }) {

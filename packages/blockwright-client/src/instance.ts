@@ -13,7 +13,7 @@ import { delay, PROCESS_START_EVENTS, READY_EVENT, terminalReason, TraceLog } fr
 import { poll } from "./poll.js";
 import { Run, type RunHandle, type RunOptions, type TaskSpec, type TaskThread } from "./run.js";
 import type { RequestOptions, TraceEvent, WaitForReadyOptions, WaitOptions } from "./types-core.js";
-import type { InstanceCloseOptions, InstanceCloseResult, InstanceLaunchResult, InstanceRole } from "./types-launch.js";
+import type { GameLoader, InstanceCloseOptions, InstanceCloseResult, InstanceLaunchResult, InstanceRole } from "./types-launch.js";
 import { ModuleLedger, moduleHash, type ModuleSpec } from "./modules.js";
 
 /** What {@link BlockwrightInstance.ensureModules} did. */
@@ -128,7 +128,7 @@ export class BlockwrightInstance {
   #closed = false;
   #closing?: Promise<InstanceCloseResult>;
 
-  constructor(driver: BlockwrightDriver, launch: InstanceLaunchResult, channelOptions: GameChannelOptions = {}) {
+  constructor(driver: BlockwrightDriver, launch: InstanceLaunchResult, channelOptions: GameChannelOptions = {}, readonly loader: GameLoader = "neoforge") {
     this.#driver = driver;
     this.#channelOptions = channelOptions;
     this.instanceId = launch.instanceId;

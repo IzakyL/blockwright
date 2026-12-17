@@ -28,6 +28,10 @@ npx blockwright-mcp --help
 npx blockwright-mcp --cwd /absolute/project --config blockwright.toml
 ```
 
+Experimental builds accept `--loader forge --config forge.toml` for a
+Minecraft 1.20.1 configuration with a `[forge]` section. A launch request
+may override the loader. Recorded specs use the loader from that launch.
+
 Configure your MCP host with the project's absolute `node_modules/.bin/blockwright-mcp`
 path as `command` and the options above as `args`. Protocol traffic uses stdio.
 No game starts until `blockwright_launch` is called. Default capabilities are

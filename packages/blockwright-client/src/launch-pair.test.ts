@@ -3,6 +3,23 @@ import test from "node:test";
 import { BlockwrightInstanceGoneError, crashAwareRetry, launchPair, type BlockwrightInstance, type LaunchAttemptFailure } from "./index.js";
 import { READY, withMockDriver } from "./mock-driver.test.js";
 
+test("Forge pairs send the Forge launch RPC to both roles", async () => {
+  await withMockDriver({}, async ({ driver, requests }) => {
+    const pair = await launchPair({ driver, loader: "forge", config: "forge.toml" });
+    assert.equal(pair.client.loader, "forge");
+    assert.equal(pair.server.loader, "forge");
+    assert.deepEqual(requests().filter(r => r.method === "forge.launch").map(r => r.params.role), ["server", "client"]);
+    await pair.close();
+  });
+});
+
+test("launchPair rejects a mismatched loader before spawning either role", async () => {
+  await withMockDriver({}, async ({ driver, requests }) => {
+    await assert.rejects(launchPair({ driver, loader: "forge", client: { loader: "neoforge" } }), /same loader/);
+    assert.deepEqual(requests(), []);
+  });
+});
+
 test("launch defaults to startFrozen in the launch plan, and an opt-out reaches it too", async () => {
   await withMockDriver({}, async ({ driver, requests }) => {
     await (await driver.launchNeoForge("server")).waitForReady({ timeoutMs: 5_000 });

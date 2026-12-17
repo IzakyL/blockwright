@@ -19,6 +19,12 @@ export function parseArgs(argv: string[]): CliOptions {
       return value;
     };
     switch (arg) {
+      case "--loader": {
+        const loader = take();
+        if (loader !== "neoforge" && loader !== "forge") throw new Error("--loader must be neoforge or forge");
+        options.loader = loader;
+        break;
+      }
       case "--config":
         options.config = take();
         break;
