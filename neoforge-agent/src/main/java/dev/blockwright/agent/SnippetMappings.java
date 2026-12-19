@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Forge 1.20.1 keeps class names but renames members in production. Read class headers lazily,
+ * Forge renames members. Fabric intermediary also moves classes between packages. Read class headers lazily,
  * without loading or initializing game classes (including client-only types on a server).
  */
 public final class SnippetMappings {
@@ -32,6 +32,10 @@ public final class SnippetMappings {
 
     private final Map<Member, String> runtime = new HashMap<>();
     private final Map<String, String> named = new HashMap<>();
+
+    private final Map<String, String> runtimeClasses = new HashMap<>();
+    private final Map<String, String> sourceClasses = new HashMap<>();
+    private final Map<String, List<String>> packages = new HashMap<>();
 
     private static final class Active {
         static final SnippetMappings INSTANCE = load();
@@ -46,6 +50,23 @@ public final class SnippetMappings {
         return mappings == null ? runtimeName : mappings.named.getOrDefault(runtimeName, runtimeName);
     }
 
+    public static String runtimeClass(String binaryName) {
+        SnippetMappings mappings = configured();
+        if (mappings == null || mappings.runtimeClasses.isEmpty()) return binaryName;
+        return mappings.classNames.mapType(binaryName.replace('.', '/')).replace('/', '.');
+    }
+
+    public static String sourceClass(String binaryName) {
+        SnippetMappings mappings = configured();
+        if (mappings == null || mappings.sourceClasses.isEmpty()) return binaryName;
+        return mappings.declarations.mapType(binaryName.replace('.', '/')).replace('/', '.');
+    }
+
+    public static String runtimeDescriptor(String descriptor) {
+        SnippetMappings mappings = configured();
+        return mappings == null ? descriptor : mappings.classNames.mapMethodDesc(descriptor);
+    }
+
     public static String runtimeName(Class<?> owner, String name, String descriptor) {
         SnippetMappings mappings = configured();
         if (mappings == null) return name;
@@ -53,11 +74,12 @@ public final class SnippetMappings {
     }
 
     String reflect(Class<?> owner, String name, String descriptor) {
+        String sourceOwner = declarations.map(Type.getInternalName(owner));
         if (descriptor.equals("-")) {
-            return runtime.getOrDefault(new Member(Type.getInternalName(owner), name, descriptor), name);
+            return runtime.getOrDefault(new Member(sourceOwner, name, descriptor), name);
         }
         RuntimeNames names = new RuntimeNames(Map.of(), owner.getClassLoader());
-        return names.mapMethodName(Type.getInternalName(owner), name, descriptor);
+        return names.mapMethodName(sourceOwner, name, declarations.mapMethodDesc(descriptor));
     }
 
     private static SnippetMappings load() {
@@ -75,6 +97,15 @@ public final class SnippetMappings {
             String line;
             while ((line = input.readLine()) != null) {
                 String[] parts = line.split("\\s+");
+                if (parts.length == 2) {
+                    String source = parts[0];
+                    String target = parts[1];
+                    runtimeClasses.put(source, target);
+                    sourceClasses.put(target, source);
+                    String pkg = SnippetModules.packageOf(source.replace('/', '.'));
+                    packages.computeIfAbsent(pkg, ignored -> new ArrayList<>()).add(source);
+                    continue;
+                }
                 if (parts.length != 4) throw new IOException("Invalid snippet mapping: " + line);
                 // SRG ids are global: a mod overriding a mapped method inherits its id.
                 named.put(parts[1], parts[3]);
@@ -84,7 +115,58 @@ public final class SnippetMappings {
         if (runtime.isEmpty()) throw new IOException("Empty snippet mappings");
     }
 
+    // Fabric maps most game classes into net.minecraft. Expose javac's requested
+    // source package lazily, without loading client-only classes on a server.
+    List<SnippetModules.Entry> aliases(String packageName, boolean recurse) {
+        if (packages.isEmpty()) return List.of();
+        ClassLoader loader = SnippetModules.linkLoader();
+        if (loader == null) return List.of();
+        List<SnippetModules.Entry> entries = new ArrayList<>();
+        addAliases(packages.getOrDefault(packageName, List.of()), loader, entries);
+        if (recurse) {
+            String prefix = packageName.isEmpty() ? "" : packageName + ".";
+            packages.forEach((pkg, names) -> {
+                if (!pkg.equals(packageName) && pkg.startsWith(prefix)) addAliases(names, loader, entries);
+            });
+        }
+        return entries;
+    }
+
+    private void addAliases(List<String> names, ClassLoader loader, List<SnippetModules.Entry> entries) {
+        for (String source : names) {
+            String path = runtimeClasses.get(source) + ".class";
+            if (loader.getResource(path) == null) continue;
+            entries.add(new SnippetModules.Entry(source.replace('/', '.'), "intermediary", source + ".class", () -> {
+                try (InputStream input = loader.getResourceAsStream(path)) {
+                    if (input == null) throw new IOException("Missing runtime class " + path);
+                    return toNamed(input.readAllBytes());
+                }
+            }));
+        }
+    }
+
+    boolean renamed(String binaryName) {
+        return !sourceClasses.isEmpty() && sourceClasses.containsKey(binaryName.replace('.', '/'));
+    }
+
+    private final Remapper classNames = new Remapper() {
+        @Override
+        public String map(String name) {
+            return runtimeClasses.getOrDefault(name, name);
+        }
+    };
+
     private final Remapper declarations = new Remapper() {
+        @Override
+        public String map(String name) {
+            return sourceClasses.getOrDefault(name, name);
+        }
+
+        @Override
+        public String mapRecordComponentName(String owner, String name, String descriptor) {
+            return named.getOrDefault(name, name);
+        }
+
         @Override
         public String mapFieldName(String owner, String name, String descriptor) {
             return named.getOrDefault(name, name);
@@ -141,6 +223,11 @@ public final class SnippetMappings {
         }
 
         @Override
+        public String map(String name) {
+            return classNames.map(name);
+        }
+
+        @Override
         public String mapFieldName(String owner, String name, String descriptor) {
             return resolve(owner, name, "-", new HashSet<>());
         }
@@ -172,7 +259,7 @@ public final class SnippetMappings {
             byte[] bytes = visible.get(owner.replace('/', '.'));
             if (bytes == null) {
                 if (loader == null) return List.of();
-                try (InputStream stream = loader.getResourceAsStream(owner + ".class")) {
+                try (InputStream stream = loader.getResourceAsStream(map(owner) + ".class")) {
                     if (stream == null) return List.of();
                     bytes = stream.readAllBytes();
                 } catch (IOException error) {
@@ -181,8 +268,8 @@ public final class SnippetMappings {
             }
             ClassReader reader = new ClassReader(bytes);
             List<String> hierarchy = new ArrayList<>();
-            if (reader.getSuperName() != null) hierarchy.add(reader.getSuperName());
-            hierarchy.addAll(List.of(reader.getInterfaces()));
+            if (reader.getSuperName() != null) hierarchy.add(declarations.map(reader.getSuperName()));
+            for (String face : reader.getInterfaces()) hierarchy.add(declarations.map(face));
             return hierarchy;
         }
     }

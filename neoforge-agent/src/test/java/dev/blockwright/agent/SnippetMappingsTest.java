@@ -37,6 +37,40 @@ class SnippetMappingsTest {
     }
 
     @Test
+    void intermediaryMovesClassesNestedTypesAndDescriptorsAcrossPackages(@TempDir Path temp) throws Throwable {
+        SnippetMappings names = new SnippetMappings(Files.writeString(temp.resolve("names"), """
+            world/model/Clock probe/mappings/Game
+            world/model/Clock$Operation probe/mappings/Game$Action
+            world/model/Clock$Operation m_2_ (I)I apply
+            world/model/Clock f_1_ - ticks
+            world/model/Clock m_1_ (I)I advance
+            world/model/Clock invoke (Lworld/model/Clock$Operation;)I perform
+            world/model/Clock dispatch (Lworld/model/Clock;)I read
+            """));
+        assertEquals("dispatch", names.reflect(probe.mappings.Game.class, "read", "(Lprobe/mappings/Game;)I"));
+        assertEquals("f_1_", names.reflect(probe.mappings.Game.class, "ticks", "-"));
+        TaskCompiler compiler = new TaskCompiler(getClass().getClassLoader(), names);
+        compiler.load("clock", Map.of("sample/Child.java", """
+            package sample;
+            public class Child extends world.model.Clock {
+                @Override public int advance(int count) {
+                    return super.advance(count) + 1;
+                }
+            }
+            """));
+        assertEquals("40/42/43", compiler.task("""
+            import world.model.Clock;
+            public class Task {
+                public static Object run(dev.blockwright.api.Context ctx) {
+                    var child = new sample.Child();
+                    Clock.Operation action = child::advance;
+                    return child.ticks + "/" + Clock.read(child) + "/" + Clock.perform(action);
+                }
+            }
+            """).invoke(null));
+    }
+
+    @Test
     void compilesNamedModulesAndLinksTheirOverridesAndMethodReferencesInSrg(@TempDir Path temp) throws Throwable {
         Path table = Files.writeString(temp.resolve("names"), """
             probe/mappings/Game$Action m_2_ (I)I apply

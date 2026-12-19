@@ -102,10 +102,12 @@ After a cancel, deadline or disconnect the run's returned stage is cancelled (`t
 
 ## Reflection
 
-On Forge 1.20.1 the compiler translates Minecraft member references between Mojang names and runtime SRG
-names. String literals used in reflection need the same translation. Use `dev.blockwright.api.MemberNames`
+The compiler translates Mojang names to SRG members on Forge 1.20.1 and to intermediary classes and
+members on mapped Fabric versions. String literals need the same translation. Use `dev.blockwright.api.MemberNames`
 for direct Java reflection. `field(declaringClass, name)` and `method(owner, name, methodType)` return runtime
-names. `source(member)` returns the Mojang name. Unmapped members keep their names. The Minecraft prefab's
+names. `source(member)` returns the Mojang name. Use `runtimeClass(binaryName)` before `Class.forName`,
+`sourceClass(type)` for the Mojang binary name, and `runtimeDescriptor(descriptor)` before
+`MethodType.fromMethodDescriptorString`. Unmapped names pass through. The Minecraft prefab's
 `reflect` operations already perform these translations.
 
 ## Context

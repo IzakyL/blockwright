@@ -22,6 +22,12 @@ final class SnippetClasspath {
     static final String ENV = "BLOCKWRIGHT_EVAL_CLASSPATH";
 
     private static volatile List<String> resolved;
+    private static volatile List<URI> loaderRoots = List.of();
+
+    static synchronized void installRoots(List<URI> roots) {
+        loaderRoots = List.copyOf(roots);
+        resolved = null;
+    }
 
     private SnippetClasspath() {
     }
@@ -46,6 +52,9 @@ final class SnippetClasspath {
 
     static Set<String> collect() {
         Set<String> found = new LinkedHashSet<>();
+        for (URI root : loaderRoots) {
+            add(found, root.toString());
+        }
         addPathList(found, System.getProperty("java.class.path"));
         addPathList(found, System.getProperty("jdk.module.path"));
         addModuleLayers(found);

@@ -41,9 +41,16 @@ final class SnippetFileManager extends ForwardingJavaFileManager<JavaFileManager
         }
         List<JavaFileObject> merged = new ArrayList<>();
         Set<String> taken = new LinkedHashSet<>();
+        if (mappings != null) {
+            for (SnippetModules.Entry entry : mappings.aliases(packageName, recurse)) {
+                taken.add(entry.binaryName());
+                merged.add(new ModuleClass(entry));
+            }
+        }
         for (JavaFileObject file : delegated) {
             String binaryName = binaryNameOf(location, file);
             if (mappings != null && binaryName != null && file.getKind() == JavaFileObject.Kind.CLASS) {
+                if (taken.contains(binaryName) || mappings.renamed(binaryName)) continue;
                 merged.add(new ModuleClass(new SnippetModules.Entry(binaryName, "classpath",
                     binaryName.replace('.', '/') + ".class", () -> {
                         try (InputStream input = file.openInputStream()) {
@@ -58,6 +65,7 @@ final class SnippetFileManager extends ForwardingJavaFileManager<JavaFileManager
             }
         }
         for (SnippetModules.Entry entry : index.classes(packageName, recurse)) {
+            if (mappings != null && mappings.renamed(entry.binaryName())) continue;
             if (taken.add(entry.binaryName())) {
                 merged.add(new ModuleClass(mappings == null ? entry : new SnippetModules.Entry(
                     entry.binaryName(), entry.moduleName(), entry.resourceName(), () -> mappings.toNamed(entry.read()))));

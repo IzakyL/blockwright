@@ -566,7 +566,7 @@ public final class Reflect {
             || !(value.get("z") instanceof Number z)) {
             return null;
         }
-        String name = target.getName();
+        String name = MemberNames.sourceClass(target);
         try {
             if (name.equals("net.minecraft.core.BlockPos") || name.equals("net.minecraft.core.Vec3i")) {
                 return target.getConstructor(int.class, int.class, int.class)
@@ -604,7 +604,7 @@ public final class Reflect {
             case "boolean":
                 return boolean.class;
             default:
-                return Class.forName(name, false, Reflect.class.getClassLoader());
+                return Class.forName(MemberNames.runtimeClass(name), false, Reflect.class.getClassLoader());
         }
     }
 

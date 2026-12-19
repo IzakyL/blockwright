@@ -56,7 +56,7 @@ public final class Symbols {
         }
         Class<?> type;
         try {
-            type = Class.forName(className, false, Symbols.class.getClassLoader());
+            type = Reflect.classForName(className);
         } catch (Throwable missing) {
             return absent(checked, "class not found: " + missing);
         }
@@ -77,7 +77,7 @@ public final class Symbols {
 
     private static String resolveByDescriptor(Class<?> type, String method, String descriptor, boolean isStatic)
         throws Throwable {
-        MethodType signature = MethodType.fromMethodDescriptorString(descriptor, type.getClassLoader());
+        MethodType signature = MethodType.fromMethodDescriptorString(MemberNames.runtimeDescriptor(descriptor), type.getClassLoader());
         String runtime = MemberNames.method(type, method, signature);
         MethodHandles.Lookup lookup = MethodHandles.lookup();
         if (isStatic) {
