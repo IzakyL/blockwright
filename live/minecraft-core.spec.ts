@@ -90,10 +90,11 @@ test.describe("minecraft core on a live pair", () => {
   test.beforeAll(async () => {
     test.setTimeout(900_000);
     const options = visualGameOptions();
+    const prefix = `mc-core-${process.env.BW_PLATFORM ?? (process.env.BW_FORGE_CONFIG ? "forge" : "neoforge")}`;
     mc = await launchGame({
       ...options,
-      server: { ...options.server, trace: "test-results/mc-core-server.ndjson", instance: "mc-core-s" },
-      client: { ...options.client, trace: "test-results/mc-core-client.ndjson", instance: "mc-core-c" },
+      server: { ...options.server, trace: `test-results/${prefix}-server.ndjson`, instance: `${prefix}-s` },
+      client: { ...options.client, trace: `test-results/${prefix}-client.ndjson`, instance: `${prefix}-c` },
     });
   });
 
