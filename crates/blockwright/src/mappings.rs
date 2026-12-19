@@ -106,11 +106,11 @@ pub(crate) fn fabric(tiny: &str, official: &str) -> Result<String> {
         .lines()
         .filter(|s| !s.starts_with(' '))
         .filter_map(|s| s.strip_suffix(':')?.split_once(" -> "))
-        .map(|(name, raw)| (raw, name.replace('.', "/")))
+        .map(|(name, raw)| (raw.replace('.', "/"), name.replace('.', "/")))
         .collect();
     let classes: HashMap<_, _> = names
         .iter()
-        .map(|(&key, val)| (key, val.as_str()))
+        .map(|(key, val)| (key.as_str(), val.as_str()))
         .collect();
     let mut table = String::new();
     let mut members = HashMap::new();
@@ -191,5 +191,15 @@ mod tests {
         let tiny="v1\tofficial\tintermediary\nCLASS\ta\tnet/minecraft/class_1\nFIELD\ta\tI\ta\tfield_1\nMETHOD\ta\t([La;)La;\ta\tmethod_1";
         let official="game.World -> a:\n    int time -> a\n    int find(int) -> a\n    game.World find(game.World[]) -> a";
         assert_eq!(fabric(tiny,official).unwrap(),"game/World net/minecraft/class_1\ngame/World field_1 - time\ngame/World method_1 ([Lgame/World;)Lgame/World; find\n");
+    }
+
+    #[test]
+    fn intermediary_preserves_unobfuscated_class_owners() {
+        let tiny = "v1\tofficial\tintermediary\nMETHOD\tgame/Server\t()Z\ta\tmethod_1";
+        let official = "game.Server -> game.Server:\n    boolean isRunning() -> a";
+        assert_eq!(
+            fabric(tiny, official).unwrap(),
+            "game/Server method_1 ()Z isRunning\n"
+        );
     }
 }
