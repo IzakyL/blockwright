@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { launchPair } from "@izakyl/blockwright-client";
 import { defineTask, input, javaTask, media, minecraft, player, screen, SyncLedger, tick, world } from "@izakyl/blockwright-minecraft";
-import { LIVE_DIR, runId } from "./helpers";
+import { LIVE_DIR, liveTarget, runId } from "./helpers";
 
-// Run under a display (xvfb-run on headless Linux) with a Forge 1.20.1 config and JDK 17.
-const config = process.env.BW_FORGE_CONFIG;
-const agentMod = process.env.BW_FORGE_AGENT;
+// Run under a display (xvfb-run on headless Linux) with the JDK for the selected game.
+const { loader, config, agentMod, version } = liveTarget();
 
 const CLIENT_BLOCK = defineTask<void, string>({
   name: "forge.clientBlock",
@@ -16,12 +15,12 @@ return GameJson.blockAt(Levels.clientLevel(), pos, false).get("id");`,
   }),
 });
 
-test("Forge propagates frozen world updates and renders an interactive inventory", async () => {
-  test.skip(!config, "Set BW_FORGE_CONFIG to an EULA-accepted Forge 1.20.1 config");
-  const id = runId("forge");
+test("propagates frozen world updates and renders an interactive inventory", async () => {
+  test.skip(!config, "Set BW_PLATFORM or BW_FORGE_CONFIG after accepting the Minecraft EULA");
+  const id = runId(loader + "-" + version);
   const pair = await launchPair({
     cwd: LIVE_DIR,
-    loader: "forge",
+    loader,
     config,
     server: { instance: `${id}-server`, agentMod },
     client: { instance: `${id}-client`, agentMod },
@@ -41,6 +40,7 @@ test("Forge propagates frozen world updates and renders an interactive inventory
     expect(settled.frames).toBeGreaterThanOrEqual(1);
     expect(await client.run(CLIENT_BLOCK)).toBe("minecraft:diamond_block");
     expect((await player.state(client))?.dimension).toBe("minecraft:overworld");
+    await screen.waitForResourceReload(client);
     await input.key(client, { keybind: "key.inventory" });
     await screen.waitFor(client, "InventoryScreen", { timeoutMs: 5_000 });
     expect((await screen.slots(client)).length).toBeGreaterThan(0);

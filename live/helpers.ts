@@ -24,12 +24,32 @@ export function liveConfig(name: string): string {
   return path.join(LIVE_DIR, name);
 }
 
-/** Run the same visual assertions on the configured Forge pair or the default NeoForge client. */
+const platforms = {
+  neoforge1211: ["neoforge", "1.21.1", "blockwright.toml"],
+  fabric1201: ["fabric", "1.20.1", "blockwright-fabric.toml#fabric1201"],
+  fabric1211: ["fabric", "1.21.1", "blockwright-fabric.toml"],
+  fabric12111: ["fabric", "1.21.11", "blockwright-fabric.toml#fabric12111"],
+  fabric2641: ["fabric", "26.4.1", "blockwright-fabric.toml#fabric2641"],
+  neoforge26: ["neoforge", "26.1.2", "blockwright.toml#neoforge26"],
+} as const;
+
+export function liveTarget() {
+  const key = process.env.BW_PLATFORM;
+  if (key) {
+    if (!Object.hasOwn(platforms, key)) throw new Error(`Unknown BW_PLATFORM: ${key}`);
+    if (process.env.BW_FORGE_CONFIG) throw new Error("Choose BW_PLATFORM or BW_FORGE_CONFIG");
+    const [loader, version, file] = platforms[key as keyof typeof platforms];
+    return { loader, version, config: liveConfig(file), agentMod: process.env.BW_AGENT };
+  }
+  return { loader: "forge" as const, version: "1.20.1", config: process.env.BW_FORGE_CONFIG,
+    agentMod: process.env.BW_FORGE_AGENT };
+}
+
+/** Run the same visual assertions on the selected platform or default NeoForge client. */
 export function visualGameOptions(neoConfig = "blockwright-offscreen.toml") {
-  const config = process.env.BW_FORGE_CONFIG;
-  const agentMod = process.env.BW_FORGE_AGENT;
+  const { loader, config, agentMod } = liveTarget();
   return config
-    ? { cwd: LIVE_DIR, config, loader: "forge" as const, server: { agentMod }, client: { agentMod } }
+    ? { cwd: LIVE_DIR, config, loader, server: { agentMod }, client: { agentMod } }
     : { cwd: LIVE_DIR, config: liveConfig(neoConfig) };
 }
 

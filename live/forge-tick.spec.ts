@@ -1,17 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { BlockwrightDriver, closeQuietly } from "@izakyl/blockwright-client";
 import { minecraft, tick, world, type MinecraftServer } from "@izakyl/blockwright-minecraft";
-import { LIVE_DIR, runId } from "./helpers";
+import { LIVE_DIR, liveTarget, runId } from "./helpers";
 
-const config = process.env.BW_FORGE_CONFIG;
-const agentMod = process.env.BW_FORGE_AGENT;
-test.skip(!config, "Set BW_FORGE_CONFIG to an EULA-accepted Forge 1.20.1 config");
+const { loader, config, agentMod, version } = liveTarget();
+test.skip(!config, "Set BW_PLATFORM or BW_FORGE_CONFIG after accepting the Minecraft EULA");
 
-async function withForge(startFrozen: boolean | undefined, body: (server: MinecraftServer) => Promise<void>) {
+async function withServer(startFrozen: boolean | undefined, body: (server: MinecraftServer) => Promise<void>) {
   const driver = new BlockwrightDriver({ cwd: LIVE_DIR });
   try {
     const instance = await driver.launch("server", {
-      loader: "forge", config, agentMod, startFrozen, instance: `${runId("forge")}-tick-${startFrozen === false ? "free" : "frozen"}`,
+      loader, config, agentMod, startFrozen, instance: `${runId(loader + "-" + version)}-tick-${startFrozen === false ? "free" : "frozen"}`,
     });
     try {
       await instance.waitForReady({ timeoutMs: 240_000 });
@@ -24,13 +23,13 @@ async function withForge(startFrozen: boolean | undefined, body: (server: Minecr
   }
 }
 
-test("Forge advances entities, block entities and scheduled ticks only during steps and sprints", async () => {
-  await withForge(undefined, async (server) => {
+test("advances entities, block entities and scheduled ticks only during steps and sprints", async () => {
+  await withServer(undefined, async (server) => {
     const initial = await tick.status(server);
     expect(initial.frozen).toBe(true);
     await world.command(server, "forceload add 0 0");
     await world.command(server, [
-      'summon item 1 65 1 {Tags:["clock"],NoGravity:1b,Age:100s,Item:{id:"minecraft:stone",Count:1b}}',
+      `summon item 1 65 1 {Tags:["clock"],NoGravity:1b,Age:100s,Item:{id:"minecraft:stone",${version === "1.20.1" ? "Count:1b" : "count:1"}}}`,
       "setblock 2 65 1 hopper{TransferCooldown:100}",
       "setblock 4 65 1 redstone_block",
       "setblock 5 65 1 redstone_lamp[lit=true]",
@@ -62,8 +61,8 @@ test("Forge advances entities, block entities and scheduled ticks only during st
   });
 });
 
-test("Forge startFrozen false permits free simulation, freeze and resume", async () => {
-  await withForge(false, async (server) => {
+test("startFrozen false permits free simulation, freeze and resume", async () => {
+  await withServer(false, async (server) => {
     const initial = await tick.status(server);
     expect(initial.frozen).toBe(false);
     await expect.poll(async () => (await tick.status(server)).gameTime).toBeGreaterThan(initial.gameTime);

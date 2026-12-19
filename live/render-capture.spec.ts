@@ -1,6 +1,6 @@
 import { createGameTest, expect } from "@izakyl/blockwright-test";
 import { CLIENT, input, media, type MinecraftClient, player, reflect, screen, tick, world } from "@izakyl/blockwright-minecraft";
-import { visualGameOptions } from "./helpers";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The client's HUD text and draw calls, read out of a real client in detail: action bar and title timers, HUD
@@ -186,7 +186,7 @@ test("Blockwright reads the client's HUD text and draw calls out of a real clien
       `setblock ${signPos.x} ${signPos.y} ${signPos.z} minecraft:oak_sign[rotation=4]` +
         `{front_text:{messages:['{"text":"${signLine}"}','{"text":""}','{"text":""}','{"text":""}']}}`,
       `setblock ${framePos.x + 1} ${framePos.y} ${framePos.z} minecraft:stone`,
-      `summon minecraft:item_frame ${framePos.x} ${framePos.y} ${framePos.z} {Facing:4b,Fixed:1b,Invulnerable:1b,Item:{id:"minecraft:diamond",${options.loader === "forge" ? "Count:1b" : "count:1"}}}`,
+      `summon minecraft:item_frame ${framePos.x} ${framePos.y} ${framePos.z} {Facing:4b,Fixed:1b,Invulnerable:1b,Item:{id:"minecraft:diamond",${!!options.loader && liveTarget().version === "1.20.1" ? "Count:1b" : "count:1"}}}`,
       `tp @a 210.5 ${FLOOR_Y} 210.5 -90 0`,
     ]);
     await tick.sprint(server, 20);

@@ -3,7 +3,7 @@ import { defineTask, type Game, javaTask, launchGame, media, type Vec3 } from "@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { LIVE_DIR, visualGameOptions } from "./helpers";
+import { LIVE_DIR, liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The media area in a real game, on an offscreen pair: screenshots (raw frame → PNG in TS, optionally from a
@@ -12,9 +12,9 @@ import { LIVE_DIR, visualGameOptions } from "./helpers";
  */
 
 const options = visualGameOptions("blockwright.toml");
-const forge = options.loader === "forge";
-const prefix = forge ? "forge-mc-media" : "mc-media";
-const OUT = path.join(LIVE_DIR, "test-results", forge ? "forge-minecraft-media" : "minecraft-media");
+const legacy = !!options.loader && liveTarget().version === "1.20.1";
+const prefix = legacy ? "forge-mc-media" : "mc-media";
+const OUT = path.join(LIVE_DIR, "test-results", legacy ? "forge-minecraft-media" : "minecraft-media");
 const PLING = "minecraft:block.note_block.pling";
 
 test.describe.configure({ mode: "serial" });
@@ -39,7 +39,7 @@ var eye = mc.player.getEyePosition();
 return Values.obj("window", List.of(mc.getWindow().getWidth(), mc.getWindow().getHeight()),
     "eye", Values.obj("x", eye.x, "y", eye.y, "z", eye.z), "pitch", mc.player.getXRot(),
     "hideGui", mc.options.hideGui, "screen", String.valueOf(mc.screen),
-    "debug", ${forge ? "mc.options.renderDebug" : "mc.getDebugOverlay().showDebugScreen()"});`,
+    "debug", ${legacy ? "mc.options.renderDebug" : "mc.getDebugOverlay().showDebugScreen()"});`,
   }),
 });
 
@@ -52,7 +52,7 @@ const CLIENT_SETUP = defineTask<{ debug: boolean; pitch: number }, boolean>({
     body: `
 Minecraft mc = (Minecraft) ctx.client();
 Args args = Args.of(ctx);
-${forge
+${legacy
   ? 'mc.options.renderDebug = args.flag("debug", false);'
   : 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.getDebugOverlay().toggleOverlay();'}
 mc.player.setXRot((float) args.number("pitch"));
@@ -186,7 +186,7 @@ test.describe("minecraft media on an offscreen pair", () => {
       expect(captured.frameCount).toBeGreaterThan(0);
       expect(captured.frameCount).toBeLessThanOrEqual(4);
       const texts = media.drawEntries(captured, "text");
-      const title = texts.find((entry) => entry.text.includes(forge ? "Minecraft 1.20.1" : "Minecraft 1.21.1"));
+      const title = texts.find((entry) => entry.text.includes("Minecraft " + (options.loader ? liveTarget().version : "1.21.1")));
       expect(title, "the F3 title line").toBeTruthy();
       expect(title!.width).toBeGreaterThan(0);
       expect(media.drawEntries(captured, "rect").length).toBeGreaterThan(0);

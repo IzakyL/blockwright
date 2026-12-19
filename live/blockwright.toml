@@ -14,3 +14,7 @@ properties = { "online-mode" = "false", "level-seed" = "blockwright-live", "allo
 [neoforge.client]
 connect = "127.0.0.1:25565"
 options = { guiScale = "1", fullscreen = "false" }
+
+[profile.neoforge26.neoforge]
+minecraft_version = "26.1.2"
+loader_version = "26.1.2.130"
