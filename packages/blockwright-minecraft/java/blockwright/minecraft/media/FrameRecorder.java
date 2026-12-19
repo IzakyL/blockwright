@@ -5,14 +5,17 @@ import static blockwright.minecraft.core.Values.obj;
 import blockwright.minecraft.core.Args;
 import blockwright.minecraft.core.Fail;
 import blockwright.minecraft.core.LongRuns;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.blockwright.api.Context;
 import dev.blockwright.api.DropPolicy;
 import dev.blockwright.api.Frame;
 import dev.blockwright.api.Hooks;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
@@ -24,7 +27,8 @@ import org.lwjgl.opengl.GL32;
 /**
  * Streams the main render target as raw frames, one binary output per captured frame, until stopped.
  *
- * <p>Readback is asynchronous: at a captured frame the colour texture
+ * <p>Readback is asynchronous. Vulkan uses Minecraft staged screenshot readbacks.
+ * On OpenGL the colour texture
  * is copied into one of three pixel-pack buffers and a fence is inserted; later frames map the buffers whose
  * fences have signalled. The render thread never waits for the GPU; it only copies a mapped buffer into a
  * fresh array (emitted without a copy) and queues it.
@@ -61,6 +65,7 @@ public final class FrameRecorder {
     private final long[] times = new long[SLOTS];
     private final long[] indices = new long[SLOTS];
     private int slot;
+    private int pendingReadbacks;
     private long nextCapture;
     private long firstNanos = -1;
     private long lastTime;
@@ -104,7 +109,7 @@ public final class FrameRecorder {
         FrameRecorder recorder = new FrameRecorder(ctx, entry, args, w, h);
         LongRuns.started(ctx, obj("width", w, "height", h, "fps", recorder.fps, "startNanos", System.nanoTime()));
         ctx.subscribe(Hooks.FRAME_RENDERED, recorder::onFrame);
-        // A stop finishes at once on the client (render) thread, whether or not frames are still being drawn.
+        // A stop begins draining on the render thread, even if no more frames are drawn.
         entry.stopped().thenRun(() -> ctx.onClient(() -> {
             recorder.finish();
             return null;
@@ -142,7 +147,7 @@ public final class FrameRecorder {
             if (now < nextCapture) {
                 return;
             }
-            if (fences[slot] != 0) {
+            if (fences[slot] != 0 || pendingReadbacks >= SLOTS) {
                 // All three buffers are still in flight: the GPU is behind; skip rather than wait.
                 skipped++;
                 return;
@@ -152,10 +157,50 @@ public final class FrameRecorder {
                 firstNanos = now;
                 nextCapture = now + intervalNanos;
             }
-            capture(frame, now);
+            if (frame.colorTextureId() == 0) {
+                captureNative(frame, now);
+            } else {
+                capture(frame, now);
+            }
         } catch (Throwable error) {
             reason = "frame capture failed: " + error;
             finish();
+        }
+    }
+
+    // Vulkan does not have a current GL context. Minecraft queues these callbacks on
+    // the render thread in command order. Match the encoder's bottom-up RGBA layout.
+    private void captureNative(Frame frame, long now) {
+        pendingReadbacks++;
+        try {
+            CaptureAccess.read((RenderTarget) frame.renderTarget(), image -> {
+                pendingReadbacks--;
+                try (image) {
+                    if (done.isDone()) {
+                        return;
+                    }
+                    if (image.getWidth() != width || image.getHeight() != height) {
+                        throw new IllegalStateException("the recorded image changed size");
+                    }
+                    int[] abgr = CaptureAccess.pixels(image);
+                    ByteBuffer pixels = ByteBuffer.allocate(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+                    var rows = pixels.asIntBuffer();
+                    for (int y = height - 1; y >= 0; y--) {
+                        rows.put(abgr, y * width, width);
+                    }
+                    publish(pixels.array(), frame.index(), now - firstNanos);
+                } catch (Throwable error) {
+                    reason = "frame readback failed: " + error;
+                    finish();
+                }
+                if (finishing && pendingReadbacks == 0) {
+                    finish();
+                }
+            });
+            captured++;
+        } catch (Throwable error) {
+            pendingReadbacks--;
+            throw error;
         }
     }
 
@@ -233,13 +278,17 @@ public final class FrameRecorder {
             byte[] pixels = new byte[size];
             mapped.get(pixels);
             GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
-            lastTime = Math.max(lastTime, times[i]);
-            if (ctx.emitBytes(pixels, obj("index", indices[i], "time", times[i], "nanoTime", firstNanos + times[i],
-                "width", width, "height", height), policy)) {
-                emitted++;
-            }
+            publish(pixels, indices[i], times[i]);
         } finally {
             GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previous);
+        }
+    }
+
+    private void publish(byte[] pixels, long index, long time) {
+        lastTime = Math.max(lastTime, time);
+        if (ctx.emitBytes(pixels, obj("index", index, "time", time, "nanoTime", firstNanos + time,
+            "width", width, "height", height), policy)) {
+            emitted++;
         }
     }
 
@@ -247,7 +296,32 @@ public final class FrameRecorder {
         if (done.isDone()) {
             return;
         }
-        finishing = true;
+        if (pendingReadbacks > 0) {
+            // Fenced callbacks need further render frames. Do not block the render thread
+            // or wait indefinitely if the window has stopped rendering.
+            if (!finishing) {
+                finishing = true;
+                CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(this::timeoutReadbacks);
+            }
+            return;
+        }
+        complete();
+    }
+
+    private void timeoutReadbacks() {
+        if (done.isDone()) {
+            return;
+        }
+        ctx.onClient(() -> {
+            if (!done.isDone()) {
+                reason = "timed out draining pending frame readbacks";
+                complete();
+            }
+            return null;
+        });
+    }
+
+    private void complete() {
         try {
             drain(true);
         } catch (Throwable error) {
