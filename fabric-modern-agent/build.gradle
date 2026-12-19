@@ -1,0 +1,74 @@
+buildscript {
+    repositories {
+        maven { url = "https://maven.fabricmc.net/" }
+        mavenCentral()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:1.20.2"
+    }
+}
+def mc = providers.gradleProperty("minecraft").getOrElse("26.4.1")
+if (!(mc in ["26.4.1", "1.21.11"])) throw new GradleException("Unsupported Minecraft version: $mc")
+// 1.21.11 needs intermediary names at runtime. 26.4.1 ships with official names.
+def remap = mc == "1.21.11"
+apply plugin: "java-library"
+apply plugin: remap ? "net.fabricmc.fabric-loom-remap" : "net.fabricmc.fabric-loom"
+
+repositories.named("Fabric") {
+    content {
+        includeGroupByRegex("net[.]fabricmc.*")
+        includeGroup("io.github.llamalad7")
+        includeGroup("org.ow2.asm")
+    }
+}
+def metadata = new Properties()
+file("../neoforge-agent/gradle.properties").withInputStream { metadata.load(it) }
+group = metadata.maven_group
+version = metadata.mod_version
+base.archivesName = "blockwright-fabric-${mc}-agent"
+java.toolchain.languageVersion = JavaLanguageVersion.of(remap ? 21 : 25)
+
+dependencies {
+    minecraft "com.mojang:minecraft:$mc"
+    if (remap) {
+        mappings loom.officialMojangMappings()
+        modImplementation "net.fabricmc:fabric-loader:0.20.1"
+    } else {
+        implementation "net.fabricmc:fabric-loader:0.20.1"
+    }
+}
+
+def apiVersion = remap ? '0.141.7+1.21.11' : '0.170.0+26.4.1'
+dependencies {
+    ['fabric-api-base', 'fabric-lifecycle-events-v1', 'fabric-networking-api-v1'].each { module ->
+        add(remap ? 'modImplementation' : 'implementation', include(fabricApi.module(module, apiVersion)))
+    }
+}
+
+layout.buildDirectory = file("build/${mc}")
+// The first matching source wins. Keep the Fabric lifecycle and the recent renderer adapters
+// together while allowing the two Minecraft releases to diverge at the API boundary.
+def overlays = [
+    file("src/${mc}/java"),
+    file('src/main/java'),
+    file('../fabric-agent/src/main/java'),
+    file('../neoforge26-agent/src/main/java'),
+    file('../neoforge-agent/src/main/java')
+]
+sourceSets.main.java {
+    srcDirs = overlays
+    exclude { entry ->
+        if (!remap && entry.name in ['ClientOffscreen.java', 'ClientExit.java']) return true
+        if (entry.name in ['GlDeviceMixin.java', 'ClientPacketListenerAccessor.java', 'WindowMixin.java', 'GLXMixin.java',
+            'RenderSystemMixin.java', 'FontMixin.java', 'ItemRendererMixin.java', 'EntityRendererMixin.java',
+            'LoadingErrorScreenMixin.java', 'ClientLoadingFailure.java']) return true
+        def owner = overlays.find { new File(it, entry.path).isFile() }
+        owner != null && !entry.file.toPath().startsWith(owner.toPath())
+    }
+}
+processResources {
+    inputs.properties(version: project.version, minecraft: mc, java: remap ? 21 : 25)
+    filesMatching('fabric.mod.json') { expand(inputs.properties) }
+}
+
+apply from: 'modules.gradle'
