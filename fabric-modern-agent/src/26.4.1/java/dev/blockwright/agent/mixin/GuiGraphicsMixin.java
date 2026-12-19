@@ -33,7 +33,7 @@ public abstract class GuiGraphicsMixin {
     }
 
     @Inject(
-        method = "fill(Lnet.minecraft.client.gui.GuiPipeline;IIIII)V",
+        method = "fill(Lnet/minecraft/client/gui/GuiPipeline;IIIII)V",
         at = @At("HEAD")
     )
     private void blockwright$captureFill(

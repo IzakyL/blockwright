@@ -52,6 +52,11 @@ final class ClientAutoConnect {
             return;
         }
 
+        // Allow the resource reload to finish opening its title screen before joining.
+        if (minecraft.gui.overlay() != null) {
+            return;
+        }
+
         if (minecraft.gui.screen() instanceof ConnectScreen) {
             CONNECTING.set(true);
             return;
