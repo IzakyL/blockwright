@@ -103,7 +103,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           export PATH="$JAVA_HOME_${{ matrix.java }}_X64/bin:$PATH"
-          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts minecraft-world.spec.ts \
             minecraft-client.spec.ts minecraft-media.spec.ts --workers=1 --reporter=line,json --output=test-results/preview
       - uses: actions/upload-artifact@v4
         if: always()

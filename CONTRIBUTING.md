@@ -102,7 +102,7 @@ the same server and client checks with the selected platform.
 
 ```sh
 BW_PLATFORM=fabric1211 xvfb-run -a npm run test:live -- forge-tick.spec.ts forge.spec.ts \
-  minecraft-core.spec.ts minecraft-client.spec.ts minecraft-media.spec.ts --workers=1
+  minecraft-core.spec.ts minecraft-world.spec.ts minecraft-client.spec.ts minecraft-media.spec.ts --workers=1
 ```
 
 Use `BW_AGENT` to test one rebuilt jar before bundling. The live workflow
