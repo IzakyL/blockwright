@@ -17,7 +17,7 @@ import {
   reflect,
   screen,
 } from "@izakyl/blockwright-minecraft";
-import { visualGameOptions } from "./helpers";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft client area in a real game: keys, text, the mouse on real screens, vanilla
@@ -26,7 +26,10 @@ import { visualGameOptions } from "./helpers";
  */
 
 const options = visualGameOptions();
-const prefix = options.loader === "forge" ? "forge-mc-client" : "mc-client";
+const { version } = liveTarget();
+const modern = version === "1.21.11" || version.startsWith("26.");
+const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-client"
+  : options.loader === "forge" ? "forge-mc-client" : "mc-client";
 
 const GLFW_KEY_ENTER = 257;
 const GLFW_KEY_BACKSPACE = 259;
@@ -54,7 +57,7 @@ const SETUP = defineTask<{ gameMode: string; items?: Array<{ slot: number; id: s
   source: javaTask({
     imports: [
       "net.minecraft.server.level.ServerPlayer", "net.minecraft.world.level.GameType", "net.minecraft.world.item.ItemStack",
-      "net.minecraft.core.registries.BuiltInRegistries", "net.minecraft.resources.ResourceLocation",
+      "blockwright.minecraft.core.Registered", "net.minecraft.world.item.Item",
     ],
     body: `Args args = Args.of(ctx);
 var player = (ServerPlayer) Levels.player(ctx, null);
@@ -63,12 +66,12 @@ if (args.flag("clear", false)) player.getInventory().clearContent();
 var items = args.list("items");
 for (int i = 0; items != null && i < items.size(); i++) {
     Args item = Args.of(items.get(i), "items[" + i + "]");
-    var stack = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(item.string("id"))), (int) item.integer("count"));
+    var stack = new ItemStack((Item) Registered.of(Item.class, item.string("id")), (int) item.integer("count"));
     player.getInventory().setItem((int) item.integer("slot"), stack);
 }
-player.getInventory().selected = 0;
+player.getInventory().${modern ? "setSelectedSlot(0)" : "selected = 0"};
 player.inventoryMenu.broadcastChanges();
-player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
+player.connection.send(new net.minecraft.network.protocol.game.${modern ? "ClientboundSetHeldSlotPacket" : "ClientboundSetCarriedItemPacket"}(0));
 return Sync.stamp(true);`,
   }),
 });
@@ -79,7 +82,7 @@ const SET_BLOCK = defineTask<{ pos: BlockPos; state: string }, boolean>({
   source: javaTask({
     imports: ["net.minecraft.commands.arguments.blocks.BlockStateParser", "net.minecraft.core.registries.BuiltInRegistries"],
     body: `Args args = Args.of(ctx);
-var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), args.string("state"), false).blockState();
+var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK${modern ? "" : ".asLookup()"}, args.string("state"), false).blockState();
 ctx.server().overworld().setBlock(args.blockPos("pos"), state, 3);
 return Sync.stamp(true);`,
   }),
@@ -96,7 +99,7 @@ const ACTION_BAR = defineTask<{ text: string }, boolean>({
   side: "server",
   source: javaTask({
     imports: ["net.minecraft.network.chat.Component"],
-    body: `Levels.player(ctx, null).displayClientMessage(Component.literal(Args.of(ctx).string("text")), true);
+    body: `((net.minecraft.server.level.ServerPlayer) Levels.player(ctx, null)).sendSystemMessage(Component.literal(Args.of(ctx).string("text")), true);
 return Sync.stamp(true);`,
   }),
 });
@@ -107,7 +110,7 @@ const SUMMON_MINECART = defineTask<{ pos: { x: number; y: number; z: number } },
   source: javaTask({
     imports: ["net.minecraft.world.entity.EntityType"],
     body: `var level = ctx.server().overworld();
-var cart = EntityType.MINECART.create(level);
+var cart = EntityType.MINECART.create(level${modern ? ", net.minecraft.world.entity.EntitySpawnReason.COMMAND" : ""});
 var pos = Args.of(ctx).vec3("pos");
 cart.setPos(pos.x, pos.y, pos.z);
 level.addFreshEntity(cart);

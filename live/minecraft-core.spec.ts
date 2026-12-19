@@ -16,7 +16,7 @@ import {
   reflect,
   tick,
 } from "@izakyl/blockwright-minecraft";
-import { visualGameOptions } from "./helpers";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft core in a real game: module shipping, JSON readers, reflection, in-game waits
@@ -157,18 +157,20 @@ test.describe("minecraft core on a live pair", () => {
   test("reflection: path queries on both sides, batched queries, calls, handles, field writes, symbols", async () => {
     const { player } = await mc.server.run(SNAPSHOT);
 
+    const { version } = liveTarget();
+    const modern = version === "1.21.11" || version.startsWith("26.");
     const onClient = await reflect.query(mc.client, {
       root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().player" },
-      select: { name: "getGameProfile().getName()", health: "getHealth()", missing: "noSuchField" },
+      select: { name: "getName().getString()", health: "getHealth()", missing: "noSuchField" },
     });
     expect(onClient.found).toBe(true);
     expect(onClient.tree?.values).toMatchObject({ name: player.name, health: player.health, missing: { $absent: true } });
 
     const onServer = await reflect.query(mc.server, {
       root: { kind: "player" },
-      select: { uuid: "getStringUUID()", level: "level().dimension().location()" },
+      select: { uuid: "getStringUUID()", level: modern ? "level().dimension().identifier().toString()" : "level().dimension().location().toString()" },
     });
-    expect(onServer.tree?.values?.uuid).toBe(player.uuid);
+    expect(onServer.tree?.values).toMatchObject({ uuid: player.uuid, level: "minecraft:overworld" });
     expect(onServer.rootType).toMatch(/ServerPlayer$/);
 
     const batch = await reflect.queryAll(mc.server, {

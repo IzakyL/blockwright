@@ -122,7 +122,7 @@ var level = Levels.serverLevel(ctx.server(), args.string("dimension", null));
 var view = args.vec3("view");
 player.stopRiding();
 player.setDeltaMovement(Vec3.ZERO);
-player.teleportTo(level, view.x, view.y, view.z, (float) args.number("yaw"), (float) args.number("pitch"));
+DataAccess.teleport(player, level, view.x, view.y, view.z, (float) args.number("yaw"), (float) args.number("pitch"));
 player.setYHeadRot((float) args.number("yaw"));
 return Sync.stamp(Values.obj("position", GameJson.vec(player.position()), "yaw", player.getYRot(), "pitch", player.getXRot()));`,
   { imports: ["net.minecraft.server.level.ServerPlayer", "net.minecraft.world.phys.Vec3"] },
