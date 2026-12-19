@@ -356,6 +356,14 @@ fn append_launcher_argument(
 }
 
 fn replace_launcher_placeholders(arg: &str, replacements: &LauncherReplacements<'_>) -> String {
+    // 26.4 separates Java's native directory from LWJGL, JNA and Netty scratch
+    // space. This launcher extracts all native jars directly under natives_dir.
+    let arg = match arg {
+        "-Djava.library.path=${natives_directory}/java" => {
+            "-Djava.library.path=${natives_directory}"
+        }
+        other => other,
+    };
     arg.replace("${auth_player_name}", &replacements.account.username)
         .replace("${version_name}", replacements.version_name)
         .replace(
@@ -669,6 +677,19 @@ mod tests {
             version_name: "1.21.11",
             asset_index: "26",
             account,
+        }
+    }
+
+    #[test]
+    fn native_search_matches_the_extraction_directory_on_both_launcher_layouts() {
+        let account = ClientAccountConfig::default();
+        let replacements = replacements_for(&account);
+        for suffix in ["", "/java"] {
+            let arg = format!("-Djava.library.path=${{natives_directory}}{suffix}");
+            assert_eq!(
+                replace_launcher_placeholders(&arg, &replacements),
+                format!("-Djava.library.path={}", replacements.natives_dir.display())
+            );
         }
     }
 
