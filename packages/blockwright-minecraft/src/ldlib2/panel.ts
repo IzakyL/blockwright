@@ -600,4 +600,3 @@ function scrollOptions({ turns, hoverFrames, signal, maxDepth, maxNodes }: Eleme
 function describe(element: { class: string; id?: string; handle?: string }): string {
   return element.class + (element.id ? ` id=${element.id}` : "") + (element.handle ? ` handle=${element.handle}` : "");
 }
-

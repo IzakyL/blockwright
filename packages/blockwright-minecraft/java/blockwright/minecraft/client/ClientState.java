@@ -38,7 +38,7 @@ public final class ClientState {
 
     /** {@code {actionBar, title, subtitle}}, each {@code {text, remainingTicks}} while shown, else null. */
     public static Map<String, Object> hudText(Minecraft mc) {
-        GuiAccessor gui = (GuiAccessor) mc.gui;
+        GuiAccessor gui = StateAccess.hud(mc);
         return obj(
             "actionBar", hudEntry(gui.blockwright$overlayMessage(), gui.blockwright$overlayMessageTime()),
             "title", hudEntry(gui.blockwright$title(), gui.blockwright$titleTime()),

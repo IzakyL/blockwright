@@ -2,6 +2,7 @@ package blockwright.minecraft.client;
 
 import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.access.ChatComponentAccessor;
+import dev.blockwright.api.access.GuiAccessor;
 
 import java.util.List;
 
@@ -13,6 +14,10 @@ import net.minecraft.world.phys.Vec3;
 
 final class StateAccess {
     private StateAccess() {
+    }
+
+    static GuiAccessor hud(Minecraft mc) {
+        return (GuiAccessor) mc.gui;
     }
 
     static List<?> messages(Minecraft mc) {

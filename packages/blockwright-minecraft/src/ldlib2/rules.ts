@@ -305,4 +305,3 @@ export function isFullyRevealed(elements: Element[], target: Element): boolean {
   }
   return box.width >= width - CLIP_EPSILON && box.height >= height - CLIP_EPSILON;
 }
-

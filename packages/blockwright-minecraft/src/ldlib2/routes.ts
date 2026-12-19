@@ -163,4 +163,3 @@ export const PANEL_ROUTES: PanelRoutes = {
 
 export const HOVERED_PATH = symbolPath(TO_LAST_HOVER);
 export const MOUSE_DOWN_PATH = symbolPath(TO_LAST_MOUSE_DOWN);
-

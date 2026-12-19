@@ -71,3 +71,39 @@ mods, set `BW_FORGE_CONFIG` to the absolute path of your Forge configuration.
 Some tests assume the supplied flat world, default inventory and vanilla UI.
 Set `BW_FORGE_AGENT` to an absolute path to test a rebuilt Forge agent jar
 before assembling a new development bundle.
+
+## Versioned development agents
+
+The Linux development bundle can include any subset of these targets. Keep
+JDK 21 as `JAVA_HOME` for the baseline builds and set `JAVA25_HOME` to
+JDK 25 for the two modern Gradle projects. Also install JDK 17 for 1.20.1.
+
+| BW_PLATFORM | Build target | Loader | Game JDK |
+| --- | --- | --- | --- |
+| fabric1201 | fabric-1.20.1 | Fabric Loader 0.20.1 | 17 |
+| fabric1211 | fabric-1.21.1 | Fabric Loader 0.20.1 | 21 |
+| fabric12111 | fabric-1.21.11 | Fabric Loader 0.20.1 | 21 |
+| fabric2641 | fabric-26.4.1 | Fabric Loader 0.20.1 | 25 |
+| neoforge26 | neoforge26 | NeoForge 26.1.2.130 | 25 |
+
+```sh
+npm run build:native
+npm run build:agents -- --all
+npm run build:dev
+```
+
+Replace `--all` with one or more `--with=fabric-1.21.1` style options to
+build selected targets alongside the original agents. Each game loads the
+matching agent and Java sources. Keep Minecraft versions in separate worlds.
+On Linux, use Xvfb or an interactive display. Minecraft 26.4.1 needs Vulkan.
+
+After accepting the Minecraft EULA and putting the game JDK on PATH, run
+the same server and client checks with the selected platform.
+
+```sh
+BW_PLATFORM=fabric1211 xvfb-run -a npm run test:live -- forge-tick.spec.ts forge.spec.ts \
+  minecraft-core.spec.ts minecraft-client.spec.ts minecraft-media.spec.ts --workers=1
+```
+
+Use `BW_AGENT` to test one rebuilt jar before bundling. The live workflow
+also tests each preview in an isolated Linux job when manually dispatched.

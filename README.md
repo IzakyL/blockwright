@@ -26,6 +26,22 @@ published release support matrix yet.
 | `@izakyl/blockwright-mcp` | MCP stdio server and `blockwright-mcp` command |
 | `@izakyl/blockwright-cinema` | Camera paths, time curves and frame-stepped timelapse capture |
 
+## Development targets
+
+[Build the extra agents](CONTRIBUTING.md#versioned-development-agents) to test Fabric
+1.20.1, 1.21.1, 1.21.11 and 26.4.1 or NeoForge 26.1.2. Select the loader in
+the SDK or MCP and the Minecraft version in the matching configuration section.
+See the [Fabric profiles](live/blockwright-fabric.toml) and [NeoForge profiles](live/blockwright.toml).
+Use JDK 17 for 1.20.1, JDK 21 for 1.21.x and JDK 25 for 26.x.
+The 26.4.1 client needs Vulkan. Use separate worlds for each version.
+
+The development SDK exposes `screen.waitForResourceReload(client)` to wait for
+pending resource work and the loading overlay to clear. For a mod using LDLib2,
+import `readPanel`, `waitForElement` and `clickElement` from
+`@izakyl/blockwright-minecraft/ldlib2` or pass
+`--ui-adapter @izakyl/blockwright-minecraft/ldlib2` to MCP.
+Install the matching LDLib2 mod in the game.
+
 ## Quick start
 
 Install Node >=22.14 and a **Java 21 JDK** (runtime compilation needs the compiler).

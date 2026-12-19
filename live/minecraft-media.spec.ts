@@ -13,6 +13,7 @@ import { LIVE_DIR, liveTarget, visualGameOptions } from "./helpers";
 
 const options = visualGameOptions("blockwright.toml");
 const legacy = !!options.loader && liveTarget().version === "1.20.1";
+const splitHud = liveTarget().version === "26.4.1";
 const modern = liveTarget().version === "1.21.11" || liveTarget().version.startsWith("26.");
 const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-media" : legacy ? "forge-mc-media" : "mc-media";
 const OUT = path.join(LIVE_DIR, "test-results", process.env.BW_PLATFORM ?? "", legacy ? "forge-minecraft-media" : "minecraft-media");
@@ -39,7 +40,8 @@ Minecraft mc = (Minecraft) ctx.client();
 var eye = mc.player.getEyePosition();
 return Values.obj("window", List.of(mc.getWindow().getWidth(), mc.getWindow().getHeight()),
     "eye", Values.obj("x", eye.x, "y", eye.y, "z", eye.z), "pitch", mc.player.getXRot(),
-    "hideGui", mc.options.hideGui, "screen", String.valueOf(mc.screen),
+    "hideGui", ${splitHud ? "mc.gui.hud.isHidden()" : "mc.options.hideGui"},
+    "screen", String.valueOf(${splitHud ? "mc.gui.screen()" : "mc.screen"}),
     "debug", ${legacy ? "mc.options.renderDebug" : "mc.getDebugOverlay().showDebugScreen()"});`,
   }),
 });

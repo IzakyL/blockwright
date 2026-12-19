@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add optional development agents for Fabric 1.20.1, 1.21.1, 1.21.11 and
+  26.4.1 and NeoForge 26.1.2, with versioned SDK sources and runtime profiles.
+- Keep the world frozen after a bounded sprint without simulating an extra tick.
+- Add a resource reload wait and an optional LDLib2 panel adapter for SDK and MCP users.
+
 - Add a Linux Forge 1.20.1 / 47.4.10 preview for JDK 17 with Mojang-named
   dynamic tasks and reflection, world simulation controls, client input,
   free camera, HUD and world draw capture, screenshots, audio and video recording.

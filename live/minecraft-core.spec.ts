@@ -198,7 +198,7 @@ test.describe("minecraft core on a live pair", () => {
 
     const symbols = await reflect.symbols(mc.client, [
       { className: "net.minecraft.client.Minecraft", method: "getInstance" },
-      { className: "net.minecraft.client.Minecraft", field: "screen" },
+      { className: "net.minecraft.client.Minecraft", field: version === "26.4.1" ? "gui" : "screen" },
       { className: "does.not.Exist", as: "ghost" },
       { className: "net.minecraft.client.Minecraft", method: "getInstance", static: true, descriptor: "()Lnet/minecraft/client/Minecraft;" },
     ]);
