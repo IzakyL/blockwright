@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import net.minecraft.nbt.CollectionTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.EndTag;
@@ -161,7 +162,7 @@ public final class Values {
         if (value instanceof Enum<?> constant) {
             return constant.name();
         }
-        if (value instanceof Tag tag && !(tag instanceof CompoundTag) && !(tag instanceof Collection<?>)) {
+        if (value instanceof Tag tag && !(tag instanceof CompoundTag) && !(tag instanceof CollectionTag)) {
             return nbtScalar(tag);
         }
         return opaque(value);
@@ -205,7 +206,7 @@ public final class Values {
         if (isScalar(value)) {
             return leaf(value);
         }
-        if (value instanceof Tag tag && !(value instanceof CompoundTag) && !(value instanceof Collection<?>)) {
+        if (value instanceof Tag tag && !(value instanceof CompoundTag) && !(value instanceof CollectionTag)) {
             return nbtScalar(tag);
         }
         boolean container = value instanceof CompoundTag
@@ -256,7 +257,7 @@ public final class Values {
     private Object compound(CompoundTag tag, int depth) {
         Map<String, Object> json = new LinkedHashMap<>();
         int emitted = 0;
-        for (String key : tag.getAllKeys()) {
+        for (String key : DataAccess.keys(tag)) {
             if (emitted >= limits.maxItems) {
                 return more(json, tag.size() - emitted);
             }
@@ -356,18 +357,18 @@ public final class Values {
         }
         // A long can exceed what a JSON reader keeps exact, so it travels as its decimal string.
         if (tag instanceof LongTag number) {
-            return Long.toString(number.getAsLong());
+            return Long.toString(DataAccess.integer(number));
         }
         if (tag instanceof FloatTag number) {
-            return number(number.getAsDouble());
+            return number(DataAccess.decimal(number));
         }
         if (tag instanceof DoubleTag number) {
-            return number(number.getAsDouble());
+            return number(DataAccess.decimal(number));
         }
         if (tag instanceof NumericTag number) {
-            return number.getAsLong();
+            return DataAccess.integer(number);
         }
-        return clip(tag.getAsString());
+        return clip(DataAccess.text(tag));
     }
 
     private static Object number(Number number) {
@@ -387,7 +388,7 @@ public final class Values {
 
     private Map<String, Object> opaqueHead(Object value) {
         Map<String, Object> json = new LinkedHashMap<>();
-        json.put("$class", value.getClass().getName());
+        json.put("$class", MemberNames.sourceClass(value.getClass()));
         if (handles) {
             json.put("$handle", Handles.registerShared(value));
         }
@@ -395,7 +396,7 @@ public final class Values {
     }
 
     private static boolean opaque(Class<?> type) {
-        String name = type.getName();
+        String name = MemberNames.sourceClass(type);
         for (String marker : OPAQUE_TYPES) {
             if (name.endsWith("." + marker)) {
                 return true;

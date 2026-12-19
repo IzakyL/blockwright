@@ -43,7 +43,7 @@ public final class Interact {
     }
 
     private static Map<String, Object> result(InteractionResult result) {
-        return obj("result", ClientGame.lower(result), "consumed", result.consumesAction());
+        return obj("result", InteractionAccess.name(result), "consumed", result.consumesAction());
     }
 
     /**
@@ -90,11 +90,12 @@ public final class Interact {
         Entity entity = findEntity(mc, args);
         Vec3 point = args.has("point") ? args.vec3("point") : entity.getBoundingBox().getCenter();
         InteractionHand hand = ClientGame.constant(InteractionHand.class, args.string("hand", "main-hand"), "hand");
-        InteractionResult at = gameMode.interactAt(mc.player, entity, new EntityHitResult(entity, point), hand);
-        InteractionResult fallback = at.consumesAction() ? null : gameMode.interact(mc.player, entity, hand);
+        var attempt = InteractionAccess.interact(gameMode, mc.player, entity, new EntityHitResult(entity, point), hand);
+        InteractionResult at = attempt.at();
+        InteractionResult fallback = attempt.fallback();
         InteractionResult outcome = fallback == null ? at : fallback;
         Map<String, Object> answer = obj("entity", GameJson.entity(entity), "point", GameJson.vec(point), "hand", ClientGame.lower(hand),
-            "interactAt", ClientGame.lower(at), "interact", fallback == null ? null : ClientGame.lower(fallback));
+            "interactAt", InteractionAccess.name(at), "interact", fallback == null ? null : InteractionAccess.name(fallback));
         answer.putAll(result(outcome));
         return Settle.afterServer(answer);
     }
@@ -125,8 +126,8 @@ public final class Interact {
     public static CompletableFuture<Object> clickTarget(Context ctx, Args args) {
         Minecraft mc = ClientGame.mc(ctx);
         LocalPlayer player = ClientGame.player(mc, "click in the world");
-        if (mc.screen != null) {
-            throw Fail.unavailable("a screen is open (" + mc.screen.getClass().getName() + "), which would take the click");
+        if (ClientGame.screen(mc) != null) {
+            throw Fail.unavailable("a screen is open (" + ClientGame.screen(mc).getClass().getName() + "), which would take the click");
         }
         Map<String, Object> hit = ClientState.hitResult(mc.hitResult);
         Args expect = args.object("expect");

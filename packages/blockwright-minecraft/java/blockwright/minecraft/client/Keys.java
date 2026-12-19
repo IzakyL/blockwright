@@ -92,13 +92,13 @@ public final class Keys {
             }
             throw Fail.notFound("unknown keybind " + keybind + (names.isEmpty() ? "" : "; similar: " + names));
         }
-        InputConstants.Key key = mapping.getKey();
+        InputConstants.Key key = InputAccess.boundKey(mapping);
         InputConstants.Type type = key.getType();
         boolean unbound = key.getValue() == InputConstants.UNKNOWN.getValue();
         if (unbound) {
             throw Fail.invalid("keybind " + keybind + " is not bound to any key, so pressing it would do nothing");
         }
-        boolean screenOpen = mc.screen != null;
+        boolean screenOpen = ClientGame.screen(mc) != null;
         Map<String, Object> result = obj(
             "keybind", keybind,
             "mapping", mapping.getName(),
@@ -109,9 +109,9 @@ public final class Keys {
         if (type == InputConstants.Type.MOUSE) {
             result.put("dispatch", Mouse.button(mc, key.getValue(), pressed ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, modifiers));
         } else {
-            int keysym = type == InputConstants.Type.KEYSYM ? key.getValue() : InputConstants.UNKNOWN.getValue();
-            int scancode = type == InputConstants.Type.SCANCODE ? key.getValue() : 0;
-            HeldKeys.holding(modifiers, () -> mc.keyboardHandler.keyPress(mc.getWindow().getWindow(), keysym, scancode,
+            int keysym = InputAccess.keysym(key);
+            int scancode = InputAccess.scancode(key);
+            HeldKeys.holding(modifiers, () -> InputAccess.key(mc, keysym, scancode,
                 pressed ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, modifiers));
         }
         result.put("screenOpen", screenOpen);
@@ -132,7 +132,7 @@ public final class Keys {
     /** One GLFW key event through {@code KeyboardHandler.keyPress}, modifiers held while it is dispatched. */
     public static Map<String, Object> raw(Minecraft mc, int keyCode, int scanCode, int action, int modifiers) {
         String screen = ClientGame.screenClass(mc);
-        HeldKeys.holding(modifiers, () -> mc.keyboardHandler.keyPress(mc.getWindow().getWindow(), keyCode, scanCode, action, modifiers));
+        HeldKeys.holding(modifiers, () -> InputAccess.key(mc, keyCode, scanCode, action, modifiers));
         return obj(
             "keyCode", keyCode,
             "scanCode", scanCode,
@@ -145,7 +145,7 @@ public final class Keys {
     /** Text typed into whatever has focus on the open screen, one code point at a time. */
     public static Map<String, Object> type(Minecraft mc, String text) {
         String screen = ClientGame.screen(mc, "type text").getClass().getName();
-        long window = mc.getWindow().getWindow();
+        long window = InputAccess.window(mc);
         KeyboardHandlerAccessor keyboard = (KeyboardHandlerAccessor) mc.keyboardHandler;
         int sent = 0;
         for (int offset = 0; offset < text.length(); ) {
@@ -196,7 +196,7 @@ public final class Keys {
         if (!action.equals("tap")) {
             return raw(mc, keyCode, scanCode, keyAction(action), modifiers);
         }
-        boolean screenOpen = mc.screen != null;
+        boolean screenOpen = ClientGame.screen(mc) != null;
         Map<String, Object> pressed = raw(mc, keyCode, scanCode, GLFW.GLFW_PRESS, modifiers);
         Map<String, Object> released = raw(mc, keyCode, scanCode, GLFW.GLFW_RELEASE, modifiers);
         released.put("tap", true);

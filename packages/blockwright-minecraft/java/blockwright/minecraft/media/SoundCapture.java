@@ -204,6 +204,6 @@ public final class SoundCapture {
             volumes.put(source.getName(), mc.options.getSoundSourceVolume(source));
         }
         return obj("engineLoaded", engineLoaded(mc.getSoundManager()),
-            "engineDebug", mc.getSoundManager().getDebugString(), "volumes", volumes);
+            "engineDebug", CaptureAccess.debug(mc), "volumes", volumes);
     }
 }

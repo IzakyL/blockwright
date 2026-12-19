@@ -26,7 +26,7 @@ public final class Levels {
 
     /** A level's dimension id, e.g. {@code minecraft:overworld}. */
     public static String dimension(Level level) {
-        return level.dimension().location().toString();
+        return DataAccess.id(level.dimension());
     }
 
     /** A dimension id as a caller names it, namespaced; also accepts a ResourceKey's toString. */
@@ -99,7 +99,7 @@ public final class Levels {
         if (level instanceof ServerLevel server) {
             return server.getEntity(uuid);
         }
-        AABB everywhere = new AABB(-3.0E7, level.getMinBuildHeight() - 64.0, -3.0E7, 3.0E7, level.getMaxBuildHeight() + 64.0, 3.0E7);
+        AABB everywhere = new AABB(-3.0E7, DataAccess.minY(level) - 64.0, -3.0E7, 3.0E7, DataAccess.maxYExclusive(level) + 64.0, 3.0E7);
         List<Entity> found = level.getEntities((Entity) null, everywhere, entity -> uuid.equals(entity.getUUID()));
         return found.isEmpty() ? null : found.get(0);
     }
@@ -140,7 +140,7 @@ public final class Levels {
     /** {@code net.minecraft.client.Minecraft.getInstance()} as an Object, or null on a dedicated server. */
     public static Object minecraft() {
         try {
-            Class<?> type = Class.forName(MINECRAFT, false, Levels.class.getClassLoader());
+            Class<?> type = Reflect.classForName(MINECRAFT);
             return Reflect.findMethod(type, "getInstance").invoke(null);
         } catch (ClassNotFoundException dedicated) {
             return null;
@@ -195,7 +195,7 @@ public final class Levels {
             return server.getPlayerList().getPlayerByName(name);
         }
         Player local = clientPlayer();
-        if (local == null || name == null || name.isBlank() || local.getGameProfile().getName().equals(name)) {
+        if (local == null || name == null || name.isBlank() || local.getName().getString().equals(name)) {
             return local;
         }
         return null;

@@ -19,9 +19,9 @@ import dev.blockwright.api.TaskException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 
 /**
  * One framebuffer capture. Arguments: {@code camera? {position {x,y,z}, yaw, pitch, fov?, dimension?}},
@@ -129,9 +129,20 @@ public final class Screenshots {
     /** The pixels of the next rendered frame, read inside the frame hook (render thread, GL current). */
     static CompletableFuture<Shot> nextShot(Context ctx, int maxWidth) {
         CompletableFuture<Shot> next = new CompletableFuture<>();
+        AtomicBoolean requested = new AtomicBoolean();
         var registration = ctx.subscribe(Hooks.FRAME_RENDERED, frame -> {
-            if (!next.isDone()) {
-                next.complete(read(frame, maxWidth));
+            if (!next.isDone() && requested.compareAndSet(false, true)) {
+                try {
+                    CaptureAccess.read((RenderTarget) frame.renderTarget(), image -> {
+                        try (image) {
+                            next.complete(read(frame, maxWidth, image));
+                        } catch (RuntimeException failure) {
+                            next.completeExceptionally(failure);
+                        }
+                    });
+                } catch (RuntimeException failure) {
+                    next.completeExceptionally(failure);
+                }
             }
         });
         next.whenComplete((shot, failure) -> registration.close());
@@ -142,23 +153,21 @@ public final class Screenshots {
     }
 
     /** Reads the frame's colour target, top-down RGBA, scaled to {@code maxWidth}. Render thread only. */
-    private static Shot read(Frame frame, int maxWidth) {
-        try (NativeImage image = Screenshot.takeScreenshot((RenderTarget) frame.renderTarget())) {
-            int width = image.getWidth();
-            int height = image.getHeight();
-            if (maxWidth > 0 && width > maxWidth) {
-                int scaledHeight = Math.max(1, Math.round((float) height * maxWidth / width));
-                try (NativeImage scaled = new NativeImage(image.format(), maxWidth, scaledHeight, false)) {
-                    image.resizeSubRectTo(0, 0, width, height, scaled);
-                    return new Shot(frame, maxWidth, scaledHeight, rgba(scaled));
-                }
+    private static Shot read(Frame frame, int maxWidth, NativeImage image) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        if (maxWidth > 0 && width > maxWidth) {
+            int scaledHeight = Math.max(1, Math.round((float) height * maxWidth / width));
+            try (NativeImage scaled = new NativeImage(image.format(), maxWidth, scaledHeight, false)) {
+                image.resizeSubRectTo(0, 0, width, height, scaled);
+                return new Shot(frame, maxWidth, scaledHeight, rgba(scaled));
             }
-            return new Shot(frame, width, height, rgba(image));
         }
+        return new Shot(frame, width, height, rgba(image));
     }
 
     private static byte[] rgba(NativeImage image) {
-        int[] pixels = image.getPixelsRGBA();
+        int[] pixels = CaptureAccess.pixels(image);
         ByteBuffer bytes = ByteBuffer.allocate(pixels.length * 4).order(ByteOrder.LITTLE_ENDIAN);
         bytes.asIntBuffer().put(pixels);
         return bytes.array();

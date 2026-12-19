@@ -101,7 +101,7 @@ public final class Settle {
         if (!required) {
             return true;
         }
-        Object open = Minecraft.getInstance().screen;
+        Object open = ClientGame.screen(Minecraft.getInstance());
         screen[0] = open == null ? null : open.getClass().getName();
         return open == null;
     }

@@ -60,11 +60,11 @@ public final class View {
      */
     public static Registration clean(Minecraft mc, boolean hideGui) {
         Options options = mc.options;
-        boolean hidden = options.hideGui;
+        boolean hidden = ClientDisplay.hidden(mc);
         boolean bobbing = options.bobView().get();
         CloudStatus clouds = options.cloudStatus().get();
         if (hideGui) {
-            options.hideGui = true;
+            ClientDisplay.hidden(mc, true);
         }
         options.bobView().set(false);
         options.cloudStatus().set(CloudStatus.OFF);
@@ -75,7 +75,7 @@ public final class View {
             fog.close();
             toasts.close();
             shake.close();
-            options.hideGui = hidden;
+            ClientDisplay.hidden(mc, hidden);
             options.bobView().set(bobbing);
             options.cloudStatus().set(clouds);
         });
@@ -84,9 +84,9 @@ public final class View {
     /** The GUI hidden until closed. */
     public static Registration hideGui(Minecraft mc) {
         Options options = mc.options;
-        boolean hidden = options.hideGui;
-        options.hideGui = true;
-        return once(() -> options.hideGui = hidden);
+        boolean hidden = ClientDisplay.hidden(mc);
+        ClientDisplay.hidden(mc, true);
+        return once(() -> ClientDisplay.hidden(mc, hidden));
     }
 
     /** The field of view set to {@code fov} (clamped to 30..110) until closed. */

@@ -121,14 +121,14 @@ public final class NbtPath {
                 current = next;
             } else {
                 int index = ((Index) step).index();
-                if (!(current instanceof CollectionTag<?> list)) {
+                if (!(current instanceof CollectionTag list)) {
                     throw missing(step, at + " is a " + kind(current) + ", not a list");
                 }
                 int resolved = index < 0 ? list.size() + index : index;
                 if (resolved < 0 || resolved >= list.size()) {
                     throw missing(step, "index " + index + " is out of range for " + at + " (size " + list.size() + ")");
                 }
-                current = list.get(resolved);
+                current = (Tag) list.get(resolved);
             }
         }
         return current;
@@ -155,7 +155,7 @@ public final class NbtPath {
     }
 
     private static String keys(CompoundTag compound) {
-        List<String> keys = new ArrayList<>(compound.getAllKeys());
+        List<String> keys = new ArrayList<>(DataAccess.keys(compound));
         keys.sort(null);
         if (keys.isEmpty()) {
             return " (it is empty)";
@@ -168,10 +168,10 @@ public final class NbtPath {
         if (tag instanceof CompoundTag) {
             return "compound";
         }
-        if (tag instanceof CollectionTag<?>) {
+        if (tag instanceof CollectionTag) {
             return "list";
         }
-        return tag instanceof NumericTag ? "number (" + tag.getAsString() + ")" : "string (" + tag.getAsString() + ")";
+        return tag instanceof NumericTag ? "number (" + DataAccess.text(tag) + ")" : "string (" + DataAccess.text(tag) + ")";
     }
 
     private static boolean isBare(String name) {

@@ -108,7 +108,7 @@ public final class GameJson {
         }
         Map<String, Object> json = obj("id", itemId(stack), "count", stack.getCount());
         String name = stack.getHoverName().getString();
-        if (!name.equals(stack.getItem().getDescription().getString())) {
+        if (!name.equals(DataAccess.itemName(stack))) {
             json.put("name", name);
         }
         if (stack.isDamageableItem()) {
@@ -145,11 +145,11 @@ public final class GameJson {
 
     public static Map<String, Object> player(Player player) {
         Map<String, Object> json = entity(player);
-        json.put("name", player.getGameProfile().getName());
+        json.put("name", player.getName().getString());
         json.put("health", player.getHealth());
         json.put("maxHealth", player.getMaxHealth());
         json.put("onGround", player.onGround());
-        json.put("selectedSlot", player.getInventory().selected);
+        json.put("selectedSlot", DataAccess.selected(player));
         json.put("mainHand", item(player.getMainHandItem()));
         return json;
     }
@@ -174,7 +174,7 @@ public final class GameJson {
         if (entity instanceof LivingEntity living) {
             List<Object> slots = new ArrayList<>();
             int index = 0;
-            for (ItemStack stack : living.getAllSlots()) {
+            for (ItemStack stack : DataAccess.equipment(living)) {
                 addStack(slots, stack, index++);
             }
             return obj("source", "equipment", "slots", slots);
@@ -197,7 +197,7 @@ public final class GameJson {
     public static Object entityNbt(Entity entity, String nbtPath, Values walker, boolean strict) {
         Tag tag;
         try {
-            tag = entity.saveWithoutId(new CompoundTag());
+            tag = DataAccess.save(entity);
         } catch (RuntimeException error) {
             return walker.error(error);
         }

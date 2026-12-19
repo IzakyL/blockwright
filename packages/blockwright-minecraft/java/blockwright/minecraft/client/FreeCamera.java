@@ -242,7 +242,7 @@ public final class FreeCamera {
     }
 
     private static void turn(Minecraft mc, LocalPlayer player, float yaw, float pitch) {
-        for (Entity entity : new Entity[] {player, mc.cameraEntity}) {
+        for (Entity entity : new Entity[] {player, mc.getCameraEntity()}) {
             if (entity != null) {
                 entity.setYRot(yaw);
                 entity.setXRot(pitch);
@@ -289,14 +289,14 @@ public final class FreeCamera {
      */
     public static Map<String, Object> state(Context ctx) {
         Minecraft mc = ClientGame.mc(ctx);
-        Camera camera = mc.gameRenderer.getMainCamera();
+        Camera camera = StateAccess.camera(mc);
         Path current = path;
         Map<String, Object> json = obj(
             "mode", current == null ? "player" : current.poses().length == 1 ? "fixed" : "path",
             "clean", View.isClean(),
             "fov", mc.options.fov().get(),
-            "camera", obj("position", GameJson.vec(camera.getPosition()), "yaw", camera.getYRot(),
-                "pitch", camera.getXRot(), "detached", camera.isDetached()));
+            "camera", obj("position", GameJson.vec(StateAccess.position(camera)), "yaw", StateAccess.yaw(camera),
+                "pitch", StateAccess.pitch(camera), "detached", camera.isDetached()));
         if (current != null) {
             List<Object> poses = new ArrayList<>();
             for (Pose pose : current.poses()) {

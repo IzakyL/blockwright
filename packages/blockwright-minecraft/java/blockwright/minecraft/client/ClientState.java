@@ -10,7 +10,6 @@ import blockwright.minecraft.core.Wait;
 import blockwright.minecraft.core.client.ClientGame;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
-import dev.blockwright.api.access.ChatComponentAccessor;
 import dev.blockwright.api.access.GuiAccessor;
 
 import java.util.ArrayList;
@@ -19,7 +18,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
-import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -92,7 +90,7 @@ public final class ClientState {
         Map<String, Object> json = GameJson.player(player);
         json.put("food", player.getFoodData().getFoodLevel());
         json.put("saturation", player.getFoodData().getSaturationLevel());
-        json.put("exhaustion", player.getFoodData().getExhaustionLevel());
+        json.put("exhaustion", StateAccess.exhaustion(player.getFoodData()));
         json.put("gameMode", mc.gameMode == null ? null : mc.gameMode.getPlayerMode().getName());
         json.put("eyeHeight", player.getEyeHeight());
         json.put("vehicle", player.getVehicle() == null ? null : GameJson.entity(player.getVehicle()));
@@ -123,10 +121,10 @@ public final class ClientState {
 
     /** The newest {@code limit} chat lines, oldest first. */
     public static List<String> messages(Minecraft mc, int limit) {
-        List<GuiMessage> all = ((ChatComponentAccessor) mc.gui.getChat()).blockwright$allMessages();
+        List<?> all = StateAccess.messages(mc);
         List<String> messages = new ArrayList<>();
         for (int index = Math.min(limit, all.size()) - 1; index >= 0; index--) {
-            messages.add(all.get(index).content().getString());
+            messages.add(StateAccess.text(all.get(index)));
         }
         return messages;
     }
@@ -193,17 +191,17 @@ public final class ClientState {
         if (contains == null && pattern == null) {
             throw Fail.invalid("waitForMessage needs contains or pattern");
         }
-        List<GuiMessage> log = ((ChatComponentAccessor) mc.gui.getChat()).blockwright$allMessages();
+        List<?> log = StateAccess.messages(mc);
         // allMessages is newest first; remember the newest line seen so far by identity.
-        GuiMessage[] newestSeen = {args.flag("includeExisting", false) || log.isEmpty() ? null : log.get(0)};
+        Object[] newestSeen = {args.flag("includeExisting", false) || log.isEmpty() ? null : log.get(0)};
         return Wait.until(ctx, Wait.Clock.CLIENT_TICK, Wait.Options.of(args.object("wait")), () -> {
-            List<GuiMessage> all = ((ChatComponentAccessor) mc.gui.getChat()).blockwright$allMessages();
+            List<?> all = StateAccess.messages(mc);
             List<String> fresh = new ArrayList<>();
-            for (GuiMessage message : all) {
+            for (Object message : all) {
                 if (message == newestSeen[0]) {
                     break;
                 }
-                fresh.add(0, message.content().getString());
+                fresh.add(0, StateAccess.text(message));
             }
             for (String text : fresh) {
                 if ((contains != null && text.contains(contains)) || (pattern != null && pattern.matcher(text).find())) {

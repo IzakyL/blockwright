@@ -62,7 +62,7 @@ public final class WorldWait {
             if (ownSprint[0]) {
                 ownSprint[0] = false;
                 if (manager.isSprinting()) {
-                    manager.stopSprinting();
+                    WorldAccess.stopSprinting(server);
                 }
             }
         };

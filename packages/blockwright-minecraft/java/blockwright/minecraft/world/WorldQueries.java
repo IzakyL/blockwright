@@ -20,7 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameRules;
+import blockwright.minecraft.core.DataAccess;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -71,7 +71,7 @@ public final class WorldQueries {
     /** {@code {dimension, gameTime, dayTime, day, timeOfDay}}. */
     public static Object time(Context ctx, Args args) {
         ServerLevel level = level(ctx, args);
-        long dayTime = level.getDayTime();
+        long dayTime = WorldAccess.dayTime(level);
         return obj("dimension", Levels.dimension(level), "gameTime", level.getGameTime(), "dayTime", dayTime,
             "day", dayTime / 24000L, "timeOfDay", dayTime % 24000L);
     }
@@ -83,7 +83,7 @@ public final class WorldQueries {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Map<String, Object> json = GameJson.player(player);
             json.put("gameMode", player.gameMode.getGameModeForPlayer().getName());
-            json.put("op", server.getPlayerList().isOp(player.getGameProfile()));
+            json.put("op", WorldAccess.isOp(server, player));
             players.add(json);
         }
         return players;
@@ -93,13 +93,7 @@ public final class WorldQueries {
     public static Object gamerules(Context ctx, Args args) {
         ServerLevel level = level(ctx, args);
         Map<String, Object> rules = new LinkedHashMap<>();
-        GameRules gameRules = level.getGameRules();
-        GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
-            @Override
-            public <T extends GameRules.Value<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
-                rules.put(key.getId(), gameRules.getRule(key).serialize());
-            }
-        });
+        WorldAccess.readRules(level, rules);
         return rules;
     }
 
@@ -108,7 +102,7 @@ public final class WorldQueries {
         ServerLevel level = level(ctx, args);
         BlockPos pos = args.blockPos("pos");
         return obj("dimension", Levels.dimension(level), "pos", GameJson.pos(pos),
-            "biome", level.getBiome(pos).unwrapKey().map(key -> key.location().toString()).orElse("[unregistered]"));
+            "biome", level.getBiome(pos).unwrapKey().map(DataAccess::id).orElse("[unregistered]"));
     }
 
     /** {@code {dimension, pos, chunkX, chunkZ, loaded, status?, inhabitedTime?, blockEntities?, gameTime}}; never loads a chunk. */

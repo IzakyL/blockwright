@@ -34,12 +34,16 @@ public final class ClientGame {
         return mc.player;
     }
 
+    public static Screen screen(Minecraft mc) {
+        return ClientDisplay.screen(mc);
+    }
+
     /** The open screen; ends {@code unavailable} when none is open. */
     public static Screen screen(Minecraft mc, String action) {
-        if (mc.screen == null) {
+        if (ClientDisplay.screen(mc) == null) {
             throw Fail.unavailable("no screen is open; cannot " + action);
         }
-        return mc.screen;
+        return ClientDisplay.screen(mc);
     }
 
     /** {@code value} ({@code main-hand}, {@code MAIN_HAND}, ...) as a constant of {@code type}. */
@@ -61,6 +65,6 @@ public final class ClientGame {
 
     /** The class name of what is open, or null. */
     public static String screenClass(Minecraft mc) {
-        return mc.screen == null ? null : mc.screen.getClass().getName();
+        return ClientDisplay.screen(mc) == null ? null : ClientDisplay.screen(mc).getClass().getName();
     }
 }

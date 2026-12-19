@@ -94,7 +94,7 @@ public final class FrameRecorder {
     /** Starts a recording on the client thread; the returned stage completes with the summary. */
     public static CompletableFuture<Object> record(Context ctx, Args args) {
         Minecraft mc = Screenshots.client(ctx);
-        var target = mc.getMainRenderTarget();
+        var target = CaptureAccess.target(mc);
         int w = target.width;
         int h = target.height;
         if (w < 1 || h < 1 || (long) w * h > MAX_PIXELS) {

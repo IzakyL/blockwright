@@ -98,7 +98,7 @@ public final class TickControl {
         // The sprint ends (and a frozen server freezes again) at the tick after its last one; answer after that.
         return advanced(ctx, server, args, start, ticks, () -> !manager.isSprinting(), () -> {
             if (manager.isSprinting()) {
-                manager.stopSprinting();
+                WorldAccess.stopSprinting(server);
             }
         }, "wasAlreadySprinting", wasSprinting);
     }

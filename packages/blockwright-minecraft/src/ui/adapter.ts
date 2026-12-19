@@ -66,7 +66,7 @@ const READ_PROBE: MinecraftUiProbe = {
   modules: [CLIENT],
   args: { limit: MAX_WIDGETS },
   body: `var mc = ClientGame.mc(ctx);
-if (mc.screen == null) return null;
+if (ClientGame.screen(mc) == null) return null;
 return Values.obj("screen", Screens.info(mc), "widgets", Screens.widgets(mc, (int) args.integer("limit", 1, 10_000, 100), false),
     "slots", Screens.slots(mc, false));`,
 };

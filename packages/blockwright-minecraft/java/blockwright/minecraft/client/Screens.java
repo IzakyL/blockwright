@@ -57,7 +57,7 @@ public final class Screens {
 
     /** {@code {className, superClassName, title, width, height, closesOnEsc, pauses, container, menu?}} or null. */
     public static Map<String, Object> info(Minecraft mc) {
-        Screen screen = mc.screen;
+        Screen screen = ClientGame.screen(mc);
         if (screen == null) {
             return null;
         }
@@ -72,8 +72,8 @@ public final class Screens {
             "container", screen instanceof AbstractContainerScreen<?>);
         if (screen instanceof AbstractContainerScreen<?> container) {
             info.put("menu", container.getMenu().getClass().getName());
-            info.put("left", container.getGuiLeft());
-            info.put("top", container.getGuiTop());
+            info.put("left", InputAccess.left(container));
+            info.put("top", InputAccess.top(container));
         }
         return info;
     }
@@ -94,7 +94,7 @@ public final class Screens {
     /** The open screen's widgets (its direct children), at most {@code limit}; empty with no screen. */
     public static List<Map<String, Object>> widgets(Minecraft mc, int limit, boolean handles) {
         List<Map<String, Object>> widgets = new ArrayList<>();
-        Screen screen = mc.screen;
+        Screen screen = ClientGame.screen(mc);
         if (screen == null) {
             return widgets;
         }
@@ -120,10 +120,10 @@ public final class Screens {
         int height;
         if (child instanceof AbstractWidget widget) {
             label = text(widget.getMessage());
-            Tooltip held = widget.getTooltip();
+            Tooltip held = InputAccess.tooltip(widget);
             tooltip = held == null ? null : tooltipText(held);
             enabled = widget.active;
-            visible = widget.visible;
+            visible = InputAccess.visible(widget);
             x = widget.getX();
             y = widget.getY();
             width = widget.getWidth();
@@ -251,11 +251,11 @@ public final class Screens {
     /** The open container screen's slots ({@code menu.slots}); empty for any other screen. */
     public static List<Map<String, Object>> slots(Minecraft mc, boolean handles) {
         List<Map<String, Object>> slots = new ArrayList<>();
-        if (!(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+        if (!(ClientGame.screen(mc) instanceof AbstractContainerScreen<?> screen)) {
             return slots;
         }
-        int left = screen.getGuiLeft();
-        int top = screen.getGuiTop();
+        int left = InputAccess.left(screen);
+        int top = InputAccess.top(screen);
         for (Slot slot : screen.getMenu().slots) {
             Map<String, Object> json = obj("index", slot.index, "x", left + slot.x, "y", top + slot.y,
                 "width", 16, "height", 16);
@@ -300,7 +300,7 @@ public final class Screens {
         Minecraft mc = ClientGame.mc(ctx);
         String className = args.string("className");
         return Wait.until(ctx, Wait.Clock.FRAME, Wait.Options.of(args.object("wait")), () -> {
-            Screen screen = mc.screen;
+            Screen screen = ClientGame.screen(mc);
             if (screen != null && isA(screen, className)) {
                 return info(mc);
             }
@@ -420,24 +420,23 @@ public final class Screens {
         int[] escapes = {0};
         return Wait.until(ctx, Wait.Clock.FRAME, Wait.Options.of(args.object("wait")), () -> {
             frame[0]++;
-            Screen screen = mc.screen;
+            Screen screen = ClientGame.screen(mc);
             if (screen == null) {
                 return true;
             }
             boolean closesOnEsc = screen.shouldCloseOnEsc();
             boolean due = screen != pressedScreen[0] || frame[0] - frame[1] >= ESC_RESEND_FRAMES;
             if (closesOnEsc && due) {
-                long window = mc.getWindow().getWindow();
-                mc.keyboardHandler.keyPress(window, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS, 0);
-                mc.keyboardHandler.keyPress(window, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE, 0);
+                InputAccess.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS, 0);
+                InputAccess.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE, 0);
                 pressedScreen[0] = screen;
                 frame[1] = frame[0];
                 escapes[0]++;
-                if (mc.screen == null) {
+                if (ClientGame.screen(mc) == null) {
                     return true;
                 }
             }
-            return Wait.pending(obj("screen", mc.screen == null ? null : mc.screen.getClass().getName(),
+            return Wait.pending(obj("screen", ClientGame.screen(mc) == null ? null : ClientGame.screen(mc).getClass().getName(),
                 "closesOnEsc", closesOnEsc, "escapes", escapes[0]));
         }).thenApply(result -> obj("closed", true, "dismissed", escapes[0] > 0, "initialScreen", initial, "escapes", escapes[0],
             "elapsedMs", result.elapsedMs()));

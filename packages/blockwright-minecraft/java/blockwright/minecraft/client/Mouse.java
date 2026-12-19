@@ -77,7 +77,7 @@ public final class Mouse {
 
     /** Moves the OS cursor and MouseHandler's own copy (what screens read), in raw window pixels. */
     private static void setRaw(Minecraft mc, double rawX, double rawY) {
-        GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), rawX, rawY);
+        GLFW.glfwSetCursorPos(InputAccess.window(mc), rawX, rawY);
         handler(mc).blockwright$setXpos(rawX);
         handler(mc).blockwright$setYpos(rawY);
     }
@@ -85,8 +85,8 @@ public final class Mouse {
     /** The cursor: GUI-scaled {@code x, y}, raw pixels, and the window's sizes and scale. */
     public static Map<String, Object> cursor(Minecraft mc) {
         Window window = mc.getWindow();
-        double rawX = mc.mouseHandler.xpos();
-        double rawY = mc.mouseHandler.ypos();
+        double rawX = InputAccess.x(mc);
+        double rawY = InputAccess.y(mc);
         return obj(
             "x", rawX * window.getGuiScaledWidth() / Math.max(1, window.getScreenWidth()),
             "y", rawY * window.getGuiScaledHeight() / Math.max(1, window.getScreenHeight()),
@@ -122,13 +122,13 @@ public final class Mouse {
      * told directly. False when there is no screen or the cursor is already there.
      */
     private static boolean dragTo(Minecraft mc, double x, double y) {
-        Screen screen = mc.screen;
-        if (screen == null || mc.getOverlay() != null) {
+        Screen screen = ClientGame.screen(mc);
+        if (screen == null || InputAccess.hasOverlay(mc)) {
             return false;
         }
         Window window = mc.getWindow();
-        double previousX = mc.mouseHandler.xpos();
-        double previousY = mc.mouseHandler.ypos();
+        double previousX = InputAccess.x(mc);
+        double previousY = InputAccess.y(mc);
         double rawX = rawX(window, x);
         double rawY = rawY(window, y);
         if (rawX == previousX && rawY == previousY) {
@@ -141,7 +141,7 @@ public final class Mouse {
             screen.mouseMoved(x, y);
             int active = handler(mc).blockwright$activeButton();
             if (active >= 0) {
-                screen.mouseDragged(x, y, active, dx, dy);
+                InputAccess.drag(screen, x, y, active, dx, dy);
             }
         }
         return true;
@@ -153,7 +153,7 @@ public final class Mouse {
     public static Map<String, Object> button(Minecraft mc, int button, int action, int modifiers) {
         List<Map<String, Object>> observed = new ArrayList<>(1);
         HeldKeys.holding(modifiers, () -> observed.add(InputWitness.watch(
-            () -> handler(mc).blockwright$onPress(mc.getWindow().getWindow(), button, action, modifiers))));
+            () -> handler(mc).blockwright$onPress(InputAccess.window(mc), button, action, modifiers))));
         return observed.get(0);
     }
 
@@ -262,7 +262,7 @@ public final class Mouse {
     /** {@link #click} without the wait: moves, then {@code count} press/release pairs. */
     public static Map<String, Object> clickAt(Minecraft mc, double x, double y, int button, int modifiers, int count) {
         Map<String, Object> moved = move(mc, x, y);
-        boolean screenOpen = mc.screen != null;
+        boolean screenOpen = ClientGame.screen(mc) != null;
         List<Object> presses = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             presses.add(obj("press", button(mc, button, GLFW.GLFW_PRESS, modifiers),
@@ -288,12 +288,12 @@ public final class Mouse {
     public static Map<String, Object> clickScreen(Minecraft mc, double x, double y, int button, String handle) {
         Screen screen = ClientGame.screen(mc, "click on it");
         Object widget = handle == null || handle.isBlank() ? null : Handles.resolve(handle);
-        boolean clicked = screen.mouseClicked(x, y, button);
-        boolean released = screen.mouseReleased(x, y, button);
+        boolean clicked = InputAccess.click(screen, x, y, button);
+        boolean released = InputAccess.release(screen, x, y, button);
         boolean handled = clicked || released;
         boolean pressed = false;
-        if (!handled && widget instanceof AbstractButton pressable && pressable.visible && pressable.active) {
-            pressable.onPress();
+        if (!handled && widget instanceof AbstractButton pressable && InputAccess.visible(pressable) && pressable.active) {
+            InputAccess.press(pressable, x, y, button);
             handled = true;
             pressed = true;
         }
@@ -322,7 +322,7 @@ public final class Mouse {
         String screen = ClientGame.screenClass(mc);
         HeldKeys.holding(modifiers, () -> {
             for (long at = 0; at < count; at++) {
-                handler(mc).blockwright$onScroll(mc.getWindow().getWindow(), xOffset, yOffset);
+                handler(mc).blockwright$onScroll(InputAccess.window(mc), xOffset, yOffset);
             }
         });
         return obj("xOffset", xOffset, "yOffset", yOffset,
