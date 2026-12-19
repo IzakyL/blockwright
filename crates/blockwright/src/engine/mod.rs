@@ -190,6 +190,7 @@ pub async fn prepare_launch(
     }
     fs::create_dir_all(&instance_dir)
         .with_context(|| format!("failed to create instance dir {}", instance_dir.display()))?;
+    bind_game_version(&instance_dir, &resolved)?;
     store::gc::mark_kept(&instance_dir, options.keep_instance_dir)?;
 
     let trace_path = options.trace_path.clone().unwrap_or_else(|| {
@@ -320,6 +321,25 @@ async fn instance_mods(
         None => warnings.push("Blockwright agent mod not found; set agent_mod".to_string()),
     }
     Ok(files)
+}
+
+// Keep a reused world on its original Minecraft release. Allow loader updates
+// within the same game version and accept newly seeded instance directories.
+fn bind_game_version(dir: &Path, resolved: &ResolvedVersions) -> Result<()> {
+    let marker = dir.join(".blockwright").join("game-version");
+    let target = format!("{}-{}", resolved.loader.id(), resolved.minecraft_version);
+    if marker.try_exists()? {
+        let previous = fs::read_to_string(&marker)?;
+        anyhow::ensure!(
+            previous == target,
+            "cannot reuse {} for {target}: it belongs to {previous}",
+            dir.display()
+        );
+    } else {
+        fs::create_dir_all(dir.join(".blockwright"))?;
+        cache::write_replacing(&marker, target)?;
+    }
+    Ok(())
 }
 
 fn refuse_running_instance_dir(instance_dir: &Path) -> Result<()> {
@@ -522,6 +542,24 @@ fn ensure_client_options_defaults(
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn reused_world_cannot_cross_minecraft_versions_or_loaders() {
+        let tmp = TempDir::new("game-version");
+        let mut version = ResolvedVersions {
+            loader: crate::config::Loader::Fabric,
+            minecraft_version: "1.20.1".into(),
+            loader_version: "0.20.0".into(),
+        };
+        bind_game_version(tmp.path(), &version).unwrap();
+        version.loader_version = "0.20.1".into();
+        bind_game_version(tmp.path(), &version).unwrap();
+        version.minecraft_version = "1.21.1".into();
+        assert!(bind_game_version(tmp.path(), &version).is_err());
+        version.minecraft_version = "1.20.1".into();
+        version.loader = crate::config::Loader::Forge;
+        assert!(bind_game_version(tmp.path(), &version).is_err());
+    }
 
     #[test]
     fn runtime_trees_are_linked_and_loose_files_copied() {

@@ -86,6 +86,14 @@ pub(crate) async fn launch(
         loader.id(),
         loader.id()
     );
+    if loaded.config.game.minecraft_version == "latest"
+        || loaded.config.game.loader_version == "latest"
+    {
+        let game = &mut loaded.config.game;
+        let resolved = blockwright::loader::resolve_versions(game).await?;
+        game.minecraft_version = resolved.minecraft_version;
+        game.loader_version = resolved.loader_version;
+    }
     apply_auto_connect(
         params.role,
         params.server_id.as_deref(),
@@ -378,6 +386,9 @@ async fn apply_auto_connect(
             .filter(|instance| {
                 instance.plan.role == InstanceRole::Server
                     && instance.plan.resolved.loader == game.loader
+                    && instance.plan.resolved.minecraft_version == game.minecraft_version
+                    && (game.loader_version == "latest"
+                        || instance.plan.resolved.loader_version == game.loader_version)
             })
             .find_map(|instance| instance.plan.server_port_file.clone());
     }
@@ -1104,6 +1115,17 @@ mod tests {
             game.client.connect_port_file.as_deref(),
             Some(Path::new("/srv/one/blockwright-server-port"))
         );
+        game.minecraft_version = "26.1.2".into();
+        apply_auto_connect(InstanceRole::Client, None, &mut game, &instances)
+            .await
+            .unwrap();
+        assert!(game.client.connect_port_file.is_none());
+        game.minecraft_version = "1.21.1".into();
+        game.loader_version = "21.1.3".into();
+        apply_auto_connect(InstanceRole::Client, None, &mut game, &instances)
+            .await
+            .unwrap();
+        assert!(game.client.connect_port_file.is_none());
         let mut forge = GameConfig {
             loader: blockwright::config::Loader::Forge,
             ..Default::default()

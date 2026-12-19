@@ -10,7 +10,7 @@ use anyhow::{bail, Context, Result};
 use futures_util::{stream, StreamExt, TryStreamExt};
 use walkdir::WalkDir;
 
-use crate::config::{LoadedBlockwrightConfig, ModSource, ModSpec};
+use crate::config::{LoadedBlockwrightConfig, Loader, ModSource, ModSpec};
 use crate::engine::blocking;
 use crate::store::cache::{Cache, CachedFile};
 use crate::store::{record_refs, StoreLock};
@@ -110,7 +110,7 @@ async fn fetch(
     match spec.source(name)? {
         ModSource::Path(path) => {
             let mut files = Vec::new();
-            for path in local_jars(&loaded.resolve_path(path))? {
+            for path in local_jars(&loaded.resolve_path(path), loaded.config.game.loader)? {
                 files.push(local(cache, &path).await?);
             }
             Ok(files)
@@ -204,7 +204,7 @@ fn extract_entry(
 
 /// Expands a local source into jars. A glob or directory keeps only the jars the loader would
 /// take as mods, so side artifacts a build leaves next to the mod (sources, api) stay out.
-fn local_jars(source: &Path) -> Result<Vec<PathBuf>> {
+fn local_jars(source: &Path, loader: Loader) -> Result<Vec<PathBuf>> {
     let source_str = source.display().to_string();
     let (candidates, explicit) = if source_str.contains(['*', '?', '[']) {
         let matched = glob::glob(&source_str)
@@ -235,7 +235,7 @@ fn local_jars(source: &Path) -> Result<Vec<PathBuf>> {
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.ends_with("-sources.jar") || name.ends_with("-dev.jar"));
-        if !side_artifact && is_mod_jar(&path)? {
+        if !side_artifact && is_mod_jar(&path, loader)? {
             mods.push(path);
         } else {
             skipped.push(path.display().to_string());
@@ -254,14 +254,17 @@ fn local_jars(source: &Path) -> Result<Vec<PathBuf>> {
     Ok(mods)
 }
 
-/// Whether the loader takes this jar as a mod: it declares one in a mods.toml, or its manifest
-/// names an FML mod type (a library or language provider).
-fn is_mod_jar(path: &Path) -> Result<bool> {
+/// Fabric discovers fabric.mod.json. FML also accepts libraries and language providers
+/// declared in the jar manifest.
+fn is_mod_jar(path: &Path, loader: Loader) -> Result<bool> {
     let file =
         fs::File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let Ok(mut zip) = zip::ZipArchive::new(file) else {
         return Ok(false);
     };
+    if loader == Loader::Fabric {
+        return Ok(zip.index_for_name("fabric.mod.json").is_some());
+    }
     if zip.index_for_name("META-INF/neoforge.mods.toml").is_some()
         || zip.index_for_name("META-INF/mods.toml").is_some()
     {
@@ -309,11 +312,26 @@ pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
         }
     }
 
-    let manifest = loaded.root.join(match loaded.config.game.loader {
-        crate::config::Loader::NeoForge => MANIFEST,
-        crate::config::Loader::Fabric => ".blockwright/fabric/mods.json",
-        crate::config::Loader::Forge => ".blockwright/forge/mods.json",
-    });
+    let game = &loaded.config.game;
+    let manifest = match (game.loader, game.minecraft_version.as_str()) {
+        (Loader::Forge, _) => loaded.root.join(".blockwright/forge/mods.json"),
+        (Loader::NeoForge, "1.21.1") => loaded.root.join(MANIFEST),
+        (loader, version) => {
+            anyhow::ensure!(
+                version == "latest"
+                    || version
+                        .split('.')
+                        .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+                "expected a numeric Minecraft version for mods sync, got {version:?}"
+            );
+            loaded
+                .root
+                .join(".blockwright")
+                .join(loader.id())
+                .join(version)
+                .join("mods.json")
+        }
+    };
     if let Some(parent) = manifest.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
@@ -442,6 +460,20 @@ mod tests {
             project.root.join(".blockwright/forge/mods.json")
         );
         assert_ne!(neo_report.manifest, report.manifest);
+        for (loader, game) in [
+            ("fabric", "1.20.1"),
+            ("fabric", "1.21.1"),
+            ("neoforge", "26.1.2"),
+        ] {
+            let config = load(&project, &format!("[{loader}]\nminecraft_version='{game}'"));
+            let report = sync(&[config]).await.unwrap();
+            assert_eq!(
+                report.manifest,
+                project
+                    .root
+                    .join(format!(".blockwright/{loader}/{game}/mods.json"))
+            );
+        }
         assert_eq!(manifest(&project), neo_report.mods);
     }
 
@@ -653,6 +685,11 @@ missing = {{ from = "outer", entry = "nothing-*.jar" }}
         let dir = tmp.path();
         let toml = ("META-INF/neoforge.mods.toml", "modLoader = \"javafml\"");
         let main = jar(dir, "mod-1.0.jar", &[toml]);
+        let fabric = jar(dir, "mod-fabric.jar", &[("fabric.mod.json", "{}")]);
+        assert_eq!(
+            local_jars(&dir.join("mod-*.jar"), Loader::Fabric).unwrap(),
+            vec![fabric]
+        );
         jar(dir, "mod-1.0-api.jar", &[("a/Api.class", "")]);
         jar(dir, "mod-1.0-sources.jar", &[toml]);
         let library = jar(
@@ -665,11 +702,11 @@ missing = {{ from = "outer", entry = "nothing-*.jar" }}
         );
         std::fs::write(dir.join("mod-1.0-broken.jar"), b"not a zip").unwrap();
 
-        let mut found = local_jars(&dir.join("mod-*.jar")).unwrap();
+        let mut found = local_jars(&dir.join("mod-*.jar"), Loader::NeoForge).unwrap();
         found.sort();
         assert_eq!(found, vec![library.clone(), main.clone()]);
 
-        let mut listed = local_jars(dir).unwrap();
+        let mut listed = local_jars(dir, Loader::NeoForge).unwrap();
         listed.sort();
         assert_eq!(listed, vec![library, main]);
     }
@@ -679,7 +716,7 @@ missing = {{ from = "outer", entry = "nothing-*.jar" }}
         let tmp = crate::test_support::TempDir::new("mod-glob-none");
         jar(tmp.path(), "mod-1.0-api.jar", &[("a/Api.class", "")]);
 
-        let error = local_jars(&tmp.path().join("mod-*.jar"))
+        let error = local_jars(&tmp.path().join("mod-*.jar"), Loader::NeoForge)
             .unwrap_err()
             .to_string();
         assert!(error.contains("matched no mod jars"), "{error}");
@@ -690,6 +727,6 @@ missing = {{ from = "outer", entry = "nothing-*.jar" }}
     fn an_explicit_path_is_taken_as_given() {
         let tmp = crate::test_support::TempDir::new("mod-explicit");
         let api = jar(tmp.path(), "mod-1.0-api.jar", &[("a/Api.class", "")]);
-        assert_eq!(local_jars(&api).unwrap(), vec![api]);
+        assert_eq!(local_jars(&api, Loader::NeoForge).unwrap(), vec![api]);
     }
 }
