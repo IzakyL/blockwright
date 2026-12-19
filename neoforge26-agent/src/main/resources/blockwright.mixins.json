@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.blockwright.agent.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ServerTickRateManagerMixin"],
+  "client": [
+    "CameraMixin",
+    "EntityRendererMixin",
+    "FogRendererMixin",
+    "GameRendererMixin",
+    "GLXMixin",
+    "GlDeviceMixin",
+    "WindowMixin",
+    "GuiGraphicsMixin",
+    "InputConstantsMixin",
+    "LevelRendererMixin",
+    "LibraryMixin",
+    "LoadingErrorScreenMixin",
+    "RenderTypeMixin",
+    "ToastComponentMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -427,7 +427,8 @@ class GameEndpointTest {
 
     @Test
     void theRepositorysModuleSourcesLoadAndDriveTasks() throws Exception {
-        java.nio.file.Path root = java.nio.file.Path.of("../packages/blockwright-minecraft/java");
+        java.nio.file.Path root = java.nio.file.Path.of(System.getProperty(
+            "blockwright.test.moduleSources", "../packages/blockwright-minecraft/java"));
         org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(root));
         JsonObject sources = new JsonObject();
         try (var files = java.nio.file.Files.walk(root)) {
