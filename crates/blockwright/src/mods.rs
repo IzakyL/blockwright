@@ -285,16 +285,39 @@ pub struct SyncReport {
     pub mods: BTreeMap<String, Vec<PathBuf>>,
 }
 
-/// Fetches every mod that does not come from a local path, in the base config and each of its
-/// profiles, into the store and rewrites this checkout's `mods.json`, which maps each mod name
-/// to its jars. A name must resolve to the same jars wherever it is declared.
+/// Sync every profile and return the base game's report for single-target callers.
 pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
+    sync_targets(configs)
+        .await?
+        .into_iter()
+        .next()
+        .context("no config to sync")
+}
+
+/// Profiles for the same game share one manifest. Different Minecraft versions can
+/// use the same logical mod name with different jars, even in one TOML file.
+pub async fn sync_targets(configs: &[LoadedBlockwrightConfig]) -> Result<Vec<SyncReport>> {
     let loaded = configs.first().context("no config to sync")?;
     let store = loaded.store_dir();
     let lock_dir = store.clone();
     let _lock = blocking(move || StoreLock::shared(&lock_dir)).await?;
-    let mut mods: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut reports: Vec<SyncReport> = Vec::new();
     for config in configs {
+        let manifest = manifest_path(config)?;
+        let index = match reports
+            .iter()
+            .position(|report| report.manifest == manifest)
+        {
+            Some(index) => index,
+            None => {
+                reports.push(SyncReport {
+                    manifest,
+                    mods: BTreeMap::new(),
+                });
+                reports.len() - 1
+            }
+        };
+        let mods = &mut reports[index].mods;
         for (name, files) in sync_one(config, &store).await? {
             let paths: Vec<PathBuf> = files.into_iter().map(|file| file.path).collect();
             match mods.get(&name) {
@@ -312,6 +335,18 @@ pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
         }
     }
 
+    for SyncReport { manifest, mods } in &reports {
+        if let Some(parent) = manifest.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create {}", parent.display()))?;
+        }
+        crate::store::cache::write_replacing(manifest, serde_json::to_vec_pretty(mods)?)
+            .with_context(|| format!("failed to write {}", manifest.display()))?;
+    }
+    Ok(reports)
+}
+
+fn manifest_path(loaded: &LoadedBlockwrightConfig) -> Result<PathBuf> {
     let game = &loaded.config.game;
     let manifest = match (game.loader, game.minecraft_version.as_str()) {
         (Loader::Forge, _) => loaded.root.join(".blockwright/forge/mods.json"),
@@ -332,13 +367,7 @@ pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
                 .join("mods.json")
         }
     };
-    if let Some(parent) = manifest.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
-    }
-    crate::store::cache::write_replacing(&manifest, serde_json::to_vec_pretty(&mods)?)
-        .with_context(|| format!("failed to write {}", manifest.display()))?;
-    Ok(SyncReport { manifest, mods })
+    Ok(manifest)
 }
 
 async fn sync_one(
@@ -443,6 +472,43 @@ mod tests {
 
     fn manifest(project: &Project) -> BTreeMap<String, Vec<PathBuf>> {
         serde_json::from_slice(&fs::read(project.root.join(MANIFEST)).unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn profiles_resolve_distinct_mod_jars_per_game() {
+        let project = project("mods-sync-profiles");
+        let first = seed(&project, b"first");
+        let second = seed(&project, b"second");
+        let base = load(
+            &project,
+            &format!(
+                r#"
+[fabric]
+minecraft_version = "1.21.1"
+[mods.lib]
+url = "https://blockwright.invalid/first.jar"
+sha256 = "{first}"
+[profile.old.fabric]
+minecraft_version = "1.20.1"
+[profile.old.mods.lib]
+url = "https://blockwright.invalid/second.jar"
+sha256 = "{second}"
+"#
+            ),
+        );
+        let profiles = crate::config::load_config_profiles(&base.path).unwrap();
+        let reports = sync_targets(&profiles).await.unwrap();
+        assert_eq!(reports.len(), 2);
+        assert_ne!(reports[0].mods["lib"], reports[1].mods["lib"]);
+        for (report, version) in reports.iter().zip(["1.21.1", "1.20.1"]) {
+            assert_eq!(
+                report.manifest,
+                project
+                    .root
+                    .join(format!(".blockwright/fabric/{version}/mods.json"))
+            );
+            assert!(report.manifest.is_file());
+        }
     }
 
     #[tokio::test]

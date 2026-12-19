@@ -107,17 +107,18 @@ async fn main() -> Result<()> {
 }
 
 async fn sync_mods(args: ModsSyncArgs) -> Result<()> {
-    let report = blockwright::mods::sync(&load_config_profiles(&args.config)?).await?;
-    for (name, paths) in &report.mods {
-        for path in paths {
-            println!("{name}: {}", path.display());
+    for report in blockwright::mods::sync_targets(&load_config_profiles(&args.config)?).await? {
+        for (name, paths) in &report.mods {
+            for path in paths {
+                println!("{name}: {}", path.display());
+            }
         }
+        println!(
+            "mods: {} synced into {}",
+            report.mods.len(),
+            report.manifest.display()
+        );
     }
-    println!(
-        "mods: {} synced into {}",
-        report.mods.len(),
-        report.manifest.display()
-    );
     Ok(())
 }
 
