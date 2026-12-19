@@ -319,6 +319,13 @@ fn prepare_server_files(game: &GameConfig, game_dir: &Path, port_file: &Path) ->
         for (key, value) in &game.server.properties {
             props.insert(key.clone(), value.clone());
         }
+        // 26.4.1 enables the allowlist by default. A fresh loopback test server
+        // needs to admit its paired client before commands are available.
+        if game.minecraft_version == "26.4.1" && props["server-ip"] == "127.0.0.1" {
+            props
+                .entry("white-list".to_string())
+                .or_insert_with(|| "false".to_string());
+        }
         crate::engine::apply_world_preset(&mut props, game.server.world);
         props
             .entry("server-port".to_string())
@@ -697,6 +704,30 @@ public static void main(String[] args) {
         let properties = fs::read_to_string(temp.path().join("server.properties")).unwrap();
         assert!(properties.contains("server-ip=192.0.2.1\n"));
         assert!(!properties.contains("server-ip=127.0.0.1"));
+    }
+
+    #[test]
+    fn only_local_2641_servers_default_to_admitting_the_paired_client() {
+        let tmp = TempDir::new("server_allowlist");
+        let mut game = GameConfig {
+            minecraft_version: "26.4.1".into(),
+            ..Default::default()
+        };
+        game.server.eula = true;
+        let properties = |game: &GameConfig| {
+            prepare_server_files(game, tmp.path(), &tmp.path().join("port")).unwrap();
+            fs::read_to_string(tmp.path().join("server.properties")).unwrap()
+        };
+        assert!(properties(&game).contains("white-list=false\n"));
+        game.server
+            .properties
+            .insert("white-list".into(), "true".into());
+        assert!(properties(&game).contains("white-list=true\n"));
+        game.server.properties.remove("white-list");
+        game.server
+            .properties
+            .insert("server-ip".into(), "192.0.2.1".into());
+        assert!(!properties(&game).contains("white-list="));
     }
 
     #[test]
