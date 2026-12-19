@@ -249,7 +249,7 @@ test.describe("minecraft core on a live pair", () => {
     // between the baseline and subscription can itself take several client ticks.
     const waitForGuiTick = (until: number) => mc.client.waitUntil<number>({
       imports: ["net.minecraft.client.Minecraft"],
-      check: `int t = ((Minecraft) ctx.client()).gui.getGuiTicks(); return t >= args.integer("until") ? t : null;`,
+      check: `int t = ((Minecraft) ctx.client()).gui${liveTarget().version === "26.4.1" ? ".hud" : ""}.getGuiTicks(); return t >= args.integer("until") ? t : null;`,
       args: { until },
     });
     const start = await waitForGuiTick(0);
