@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.blockwright.agent.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
+  "mixins": ["ServerTickRateManagerMixin"],
   "client": [
     "CameraMixin",
     "EntityRendererMixin",

@@ -42,7 +42,9 @@ final class EpochTransport {
             send(listener.player, EpochChannel.current(), 0L));
         // The client may advertise its channel after the join callback.
         S2CPlayChannelEvents.REGISTER.register((listener, sender, server, channels) -> {
-            if (channels.contains(Payload.TYPE.id())) send(listener.player, EpochChannel.current(), 0L);
+            if (channels.contains(Payload.TYPE.id())) {
+                EpochChannel.queue(listener.player, 0L);
+            }
         });
         ServerTickEvents.END_SERVER_TICK.register(EpochChannel::flush);
     }
