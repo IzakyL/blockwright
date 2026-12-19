@@ -11,6 +11,8 @@
     "GameRendererMixin",
     "FogRendererMixin",
     "GuiGraphicsMixin",
+    "WorldTextMixin",
+    "NameTagPassMixin",
     "InputConstantsMixin",
     "LevelRendererMixin",
     "LibraryMixin",

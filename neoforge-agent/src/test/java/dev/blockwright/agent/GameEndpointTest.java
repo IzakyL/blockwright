@@ -208,7 +208,9 @@ class GameEndpointTest {
     void theDeadlineEndsTheRunAndClosesItsScope() throws Exception {
         try (FakeGame game = new FakeGame(); FakeGame.Peer peer = game.connect()) {
             long run = peer.run(task(
-                "ctx.onClose(() -> ctx.emit(\"closing\"));\nreturn new CompletableFuture<Object>();"),
+                "CompletableFuture<Object> done = new CompletableFuture<>();\n"
+                    + "ctx.onClose(() -> { done.complete(\"late\"); ctx.emit(\"closing\"); });\n"
+                    + "return done.minimalCompletionStage();"),
                 json("{\"timeoutMs\":150}"));
             List<FakeGame.Message> messages = peer.drain(run);
             assertEquals("closing", messages.get(0).json().get("out").getAsString());

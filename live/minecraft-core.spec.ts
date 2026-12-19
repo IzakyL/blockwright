@@ -258,6 +258,8 @@ test.describe("minecraft core on a live pair", () => {
     expect(byTicks.ticks).toBeGreaterThanOrEqual(4);
 
     const byFrames = await mc.client.waitUntil<boolean>({
+      // Compilation can take longer than the wall-clock threshold. Require a rendered frame.
+      immediate: false,
       clock: "frame",
       check: `return System.currentTimeMillis() >= args.integer("until") ? true : null;`,
       args: { until: Date.now() + 300 },

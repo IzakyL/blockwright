@@ -18,4 +18,10 @@ abstract class MinecraftServerTickMixin {
         MinecraftServer server = (MinecraftServer) (Object) this;
         server.nextTickTime = LegacyTicks.of(server).beginTick(server.nextTickTime, Util.getMillis());
     }
+
+    @Inject(method = {"tickServer", "m_5705_"}, at = @At("RETURN"), remap = false)
+    private void blockwright$finishTick(BooleanSupplier hasTimeLeft, CallbackInfo ci) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        server.nextTickTime = LegacyTicks.of(server).finishTick(server.nextTickTime);
+    }
 }

@@ -144,7 +144,12 @@ test("Blockwright reads the client's HUD text and draw calls out of a real clien
     // ---- world: the targeted block's outline ----
     const target = { x: 200, y: FLOOR_Y + 1, z: 200 };
     // Every world spot below is in these chunks.
-    await world.command(server, ["forceload add 195 195 225 225", `setblock ${target.x} ${target.y} ${target.z} minecraft:stone`]);
+    await world.command(server, [
+      "forceload add 195 195 225 225",
+      // Flat presets can have different ground heights. Keep the camera level with the sign and frame.
+      `fill 209 ${FLOOR_Y - 1} 209 214 ${FLOOR_Y - 1} 211 minecraft:stone`,
+      `setblock ${target.x} ${target.y} ${target.z} minecraft:stone`,
+    ]);
     await player.aim(server, target);
     const aimed = await input.cursor(client);
     report.world_hit = aimed.hitResult;

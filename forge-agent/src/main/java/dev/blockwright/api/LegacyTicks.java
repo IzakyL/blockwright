@@ -16,6 +16,8 @@ public final class LegacyTicks {
     private int steps;
     private int sprint;
     private boolean running = true;
+    private boolean sprintTick;
+    private long sprintStart;
     private float rate = 20;
     private double fractionalMillis;
 
@@ -90,9 +92,12 @@ public final class LegacyTicks {
     /** Latch once for all dimensions. Vanilla already added 50 ms to the next deadline. */
     public long beginTick(long vanillaDeadline, long now) {
         running = !frozen || steps > 0 || sprint > 0;
-        if (sprint > 0) {
+        sprintTick = sprint > 0;
+        if (sprintTick) {
             sprint--;
-            return now;
+            sprintStart = now;
+            // Tick hooks budget simulation work against this deadline, even on the last sprint tick.
+            return now + Math.max(1L, nanosecondsPerTick() / 1_000_000L);
         }
         if (steps > 0) {
             steps--;
@@ -101,5 +106,10 @@ public final class LegacyTicks {
         long wholeMillis = (long) fractionalMillis;
         fractionalMillis -= wholeMillis;
         return vanillaDeadline - 50 + wholeMillis;
+    }
+
+    /** Remove the tick's work allowance before the server loop decides how long to sleep. */
+    public long finishTick(long deadline) {
+        return sprintTick ? sprintStart : deadline;
     }
 }

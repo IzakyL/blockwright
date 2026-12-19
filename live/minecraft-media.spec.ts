@@ -216,7 +216,8 @@ test.describe("minecraft media on an offscreen pair", () => {
       expect(world.batches.length).toBeGreaterThan(0);
 
       // Modern colours are packed, while the float path also tests a non-8-bit alpha.
-      const filled = await media.startDraws(mc.client, { channel: "world", maxFrames: 4 });
+      // Keep the one-shot submission while the settle and stop requests cross the driver.
+      const filled = await media.startDraws(mc.client, { channel: "world", maxFrames: 32 });
       await mc.client.run(FILLED_BOX);
       await mc.client.settle({ frames: 2, barrier: false, requireNoScreen: false });
       const drawn = media.drawEntries(await filled.stop(), "filledBox");

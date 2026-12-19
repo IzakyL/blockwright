@@ -17,4 +17,14 @@ abstract class MinecraftServerTickMixin {
         MinecraftServer server = (MinecraftServer) (Object) this;
         server.nextTickTime = LegacyTicks.of(server).beginTick(server.nextTickTime, Util.getMillis());
     }
+
+    // Fabric publishes END_SERVER_TICK at tickServer's tail. Restore the scheduling
+    // deadline in its caller so every end-of-tick listener sees the work budget.
+    @Inject(method = "runServer", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/server/MinecraftServer;tickServer(Ljava/util/function/BooleanSupplier;)V",
+        shift = At.Shift.AFTER))
+    private void blockwright$finishTick(CallbackInfo ci) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        server.nextTickTime = LegacyTicks.of(server).finishTick(server.nextTickTime);
+    }
 }

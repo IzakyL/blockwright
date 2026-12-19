@@ -190,10 +190,7 @@ final class Run implements Context {
                 if (failure != null) {
                     end(failure(failure));
                 } else {
-                    if (value != null) {
-                        emit(value);
-                    }
-                    end(Outcome.OK);
+                    complete(value);
                 }
             });
             if (state != State.LIVE) {
@@ -201,10 +198,13 @@ final class Run implements Context {
             }
             return;
         }
-        if (result != null) {
-            emit(result);
+        complete(result);
+    }
+
+    private void complete(Object result) {
+        if (state == State.LIVE) {
+            end(Outcome.OK, result == null ? null : output(result));
         }
-        end(Outcome.OK);
     }
 
     /** The outcome for something a task threw, or completed its stage with. */
@@ -229,6 +229,10 @@ final class Run implements Context {
      * end message. Later calls do nothing.
      */
     void end(Outcome outcome) {
+        end(outcome, null);
+    }
+
+    private void end(Outcome outcome, JsonObject result) {
         synchronized (this) {
             if (state == State.CLOSING || state == State.ENDED) {
                 return;
@@ -237,6 +241,10 @@ final class Run implements Context {
             if (deadline != null) {
                 deadline.cancel(false);
             }
+        }
+        // Only the winning completion may publish its return value. Close actions can still emit.
+        if (result != null && connection.outbox.json(sink, result) == Outbox.Result.OVERFLOW) {
+            outcome = outputOverflow();
         }
         Thread worker = invoking;
         if (worker != null && worker != Thread.currentThread()) {
@@ -324,12 +332,20 @@ final class Run implements Context {
         if (state == State.ENDED) {
             return;
         }
+        if (connection.outbox.json(sink, output(value)) == Outbox.Result.OVERFLOW) {
+            end(outputOverflow());
+        }
+    }
+
+    private JsonObject output(Object value) {
         JsonObject message = new JsonObject();
         message.addProperty("run", id);
         message.add("out", JsonValues.encode(value, limits));
-        if (connection.outbox.json(sink, message) == Outbox.Result.OVERFLOW) {
-            end(Outcome.error("overflow", "the connection's queue of unsent JSON output is full; the reader is too slow", null));
-        }
+        return message;
+    }
+
+    private static Outcome outputOverflow() {
+        return Outcome.error("overflow", "the connection's queue of unsent JSON output is full; the reader is too slow", null);
     }
 
     @Override

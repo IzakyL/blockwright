@@ -58,7 +58,7 @@ def overlays = [
 sourceSets.main.java {
     srcDirs = overlays
     exclude { entry ->
-        if (!remap && entry.name in ['ClientOffscreen.java', 'ClientExit.java']) return true
+        if (!remap && entry.name in ['ClientOffscreen.java', 'ClientExit.java', 'NameTagPassMixin.java']) return true
         if (entry.name in ['GlDeviceMixin.java', 'ClientPacketListenerAccessor.java', 'WindowMixin.java', 'GLXMixin.java',
             'RenderSystemMixin.java', 'FontMixin.java', 'ItemRendererMixin.java', 'EntityRendererMixin.java',
             'LoadingErrorScreenMixin.java', 'ClientLoadingFailure.java']) return true
@@ -69,6 +69,12 @@ sourceSets.main.java {
 processResources {
     inputs.properties(version: project.version, minecraft: mc, java: remap ? 21 : 25)
     filesMatching('fabric.mod.json') { expand(inputs.properties) }
+    if (!remap) {
+        // 26.4.1 collects text nodes directly and no longer has a separate name tag pass.
+        filesMatching('blockwright.mixins.json') {
+            filter { line -> line.contains('"NameTagPassMixin"') ? null : line }
+        }
+    }
 }
 
 apply from: 'modules.gradle'
