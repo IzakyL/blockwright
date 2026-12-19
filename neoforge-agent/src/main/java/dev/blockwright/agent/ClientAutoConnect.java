@@ -52,6 +52,12 @@ final class ClientAutoConnect {
             return;
         }
 
+        // Resource reload completion opens the title screen. Connecting under the
+        // loading overlay can leave that screen covering a world we already joined.
+        if (minecraft.getOverlay() != null) {
+            return;
+        }
+
         if (minecraft.screen instanceof ConnectScreen) {
             CONNECTING.set(true);
             return;
