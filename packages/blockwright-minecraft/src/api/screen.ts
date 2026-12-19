@@ -28,3 +28,4 @@ export type {
   HudText,
   HudTextEntry,
 } from "../client/types.js";
+export { waitForResourceReload } from "../client/reload.js";
