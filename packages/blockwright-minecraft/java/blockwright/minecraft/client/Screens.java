@@ -9,6 +9,8 @@ import blockwright.minecraft.core.Handles;
 import blockwright.minecraft.core.Reflect;
 import blockwright.minecraft.core.Wait;
 import blockwright.minecraft.core.client.ClientGame;
+import blockwright.minecraft.core.client.InputCodes;
+import blockwright.minecraft.core.client.NativeInput;
 import dev.blockwright.api.Context;
 import dev.blockwright.api.MemberNames;
 
@@ -31,7 +33,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Vanilla screens: what is open, its widgets ({@code screen.children()}) and container slots, selecting a
@@ -428,8 +429,8 @@ public final class Screens {
             boolean closesOnEsc = screen.shouldCloseOnEsc();
             boolean due = screen != pressedScreen[0] || frame[0] - frame[1] >= ESC_RESEND_FRAMES;
             if (closesOnEsc && due) {
-                InputAccess.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS, 0);
-                InputAccess.key(mc, GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_RELEASE, 0);
+                InputAccess.key(mc, NativeInput.key(InputCodes.KEY_ESCAPE), 0, InputCodes.PRESS, 0);
+                InputAccess.key(mc, NativeInput.key(InputCodes.KEY_ESCAPE), 0, InputCodes.RELEASE, 0);
                 pressedScreen[0] = screen;
                 frame[1] = frame[0];
                 escapes[0]++;

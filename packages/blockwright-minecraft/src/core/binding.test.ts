@@ -35,7 +35,16 @@ test("the java directory is found from the built package and holds the core modu
   assert.equal(core.name, "blockwright.minecraft.core");
   assert.ok(Object.keys(core.sources).includes("blockwright/minecraft/core/Reflection.java"));
   assert.ok(!Object.keys(core.sources).some((path) => path.includes("/core/client/")), "the client part is its own module");
-  assert.deepEqual(Object.keys(CORE_CLIENT.spec().sources), ["ClientDisplay", "ClientGame", "HeldKeys", "Settle", "View"].map((name) => `blockwright/minecraft/core/client/${name}.java`));
+  assert.deepEqual(Object.keys(CORE_CLIENT.spec().sources), ["ClientDisplay", "ClientGame", "HeldKeys", "InputCodes", "NativeInput", "Settle", "View"].map((name) => `blockwright/minecraft/core/client/${name}.java`));
+});
+
+test("modern client input modules select SDL only on 26.4.1 and keep GLFW on earlier builds", () => {
+  const path = "blockwright/minecraft/core/client/NativeInput.java";
+  const modern = CORE_CLIENT.spec("fabric", "26.4.1").sources;
+  assert.match(modern[path]!, /org\.lwjgl\.sdl\.SDLMouse/);
+  assert.doesNotMatch(Object.values(modern).join("\n"), /org\.lwjgl\.glfw/);
+  assert.match(CORE_CLIENT.spec("fabric", "1.21.11").sources[path]!, /org\.lwjgl\.glfw/);
+  assert.match(CORE_CLIENT.spec("neoforge", "26.1.2").sources[path]!, /org\.lwjgl\.glfw/);
 });
 
 test("load order puts requirements first, dedupes, and refuses client modules on servers", () => {

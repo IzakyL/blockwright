@@ -1,6 +1,9 @@
 package blockwright.minecraft.client;
 
+import blockwright.minecraft.core.client.InputCodes;
+import blockwright.minecraft.core.client.NativeInput;
 import com.mojang.blaze3d.platform.InputConstants;
+import org.lwjgl.sdl.SDLKeyboard;
 
 import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.access.KeyboardHandlerAccessor;
@@ -67,8 +70,12 @@ final class InputAccess {
     }
 
     static void key(Minecraft mc, int code, int scan, int action, int modifiers) {
-        ((KeyboardHandlerAccessor) mc.keyboardHandler).blockwright$keyPress(window(mc), action,
-            new KeyEvent(code, scan, modifiers, action == org.lwjgl.glfw.GLFW.GLFW_REPEAT));
+        int scancode = code == 0 ? scan : code;
+        int mask = NativeInput.modifiers(modifiers);
+        int symbol = SDLKeyboard.SDL_GetKeyFromScancode(scancode, (short) mask, true);
+        boolean repeat = action == InputCodes.REPEAT;
+        ((KeyboardHandlerAccessor) mc.keyboardHandler).blockwright$keyPress(window(mc),
+            repeat ? InputConstants.REPEAT : action, new KeyEvent(scancode, symbol, mask, repeat));
     }
 
     static int left(AbstractContainerScreen<?> screen) {

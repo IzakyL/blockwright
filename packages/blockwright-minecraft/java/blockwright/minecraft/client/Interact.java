@@ -7,6 +7,7 @@ import blockwright.minecraft.core.Fail;
 import blockwright.minecraft.core.GameJson;
 import blockwright.minecraft.core.Levels;
 import blockwright.minecraft.core.client.ClientGame;
+import blockwright.minecraft.core.client.InputCodes;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
 import dev.blockwright.api.MemberNames;
@@ -26,7 +27,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The player's interactions through {@code MultiPlayerGameMode}, the path a right click takes: use an item
@@ -142,8 +142,8 @@ public final class Interact {
         }
         int button = Mouse.buttonCode(args.string("button", "left"));
         int modifiers = Keys.modifiers(args);
-        Map<String, Object> press = Mouse.button(mc, button, GLFW.GLFW_PRESS, modifiers);
-        Map<String, Object> release = Mouse.button(mc, button, GLFW.GLFW_RELEASE, modifiers);
+        Map<String, Object> press = Mouse.button(mc, button, InputCodes.PRESS, modifiers);
+        Map<String, Object> release = Mouse.button(mc, button, InputCodes.RELEASE, modifiers);
         Map<String, Object> answer = obj("button", Mouse.buttonName(button),
             "hitResult", hit, "dimension", Levels.dimension(mc.level), "dispatch", obj("press", press, "release", release));
         return Settle.afterTickAndServer(ctx, answer);

@@ -8,6 +8,8 @@ import blockwright.minecraft.core.Handles;
 import blockwright.minecraft.core.Reflection;
 import blockwright.minecraft.core.Wait;
 import blockwright.minecraft.core.client.ClientGame;
+import blockwright.minecraft.core.client.InputCodes;
+import blockwright.minecraft.core.client.NativeInput;
 import blockwright.minecraft.core.client.HeldKeys;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
@@ -25,7 +27,6 @@ import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.Screen;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Mouse input sent the way GLFW would deliver it, through {@code MouseHandler}: the cursor (GUI-scaled
@@ -42,26 +43,26 @@ public final class Mouse {
 
     public static int buttonCode(String button) {
         return switch (button == null ? "left" : button.trim().toLowerCase(Locale.ROOT)) {
-            case "left" -> GLFW.GLFW_MOUSE_BUTTON_LEFT;
-            case "right" -> GLFW.GLFW_MOUSE_BUTTON_RIGHT;
-            case "middle" -> GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
+            case "left" -> InputCodes.MOUSE_BUTTON_LEFT;
+            case "right" -> InputCodes.MOUSE_BUTTON_RIGHT;
+            case "middle" -> InputCodes.MOUSE_BUTTON_MIDDLE;
             default -> throw Fail.invalid("mouse button must be left, right or middle; got " + button);
         };
     }
 
     public static String buttonName(int button) {
         return switch (button) {
-            case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "left";
-            case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "right";
-            case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "middle";
+            case InputCodes.MOUSE_BUTTON_LEFT -> "left";
+            case InputCodes.MOUSE_BUTTON_RIGHT -> "right";
+            case InputCodes.MOUSE_BUTTON_MIDDLE -> "middle";
             default -> "button" + button;
         };
     }
 
     public static int buttonAction(String action) {
         return switch (action == null ? "" : action.trim().toLowerCase(Locale.ROOT)) {
-            case "press" -> GLFW.GLFW_PRESS;
-            case "release" -> GLFW.GLFW_RELEASE;
+            case "press" -> InputCodes.PRESS;
+            case "release" -> InputCodes.RELEASE;
             default -> throw Fail.invalid("mouse action must be press or release; got " + action);
         };
     }
@@ -78,7 +79,7 @@ public final class Mouse {
 
     /** Moves the OS cursor and MouseHandler's own copy (what screens read), in raw window pixels. */
     private static void setRaw(Minecraft mc, double rawX, double rawY) {
-        GLFW.glfwSetCursorPos(InputAccess.window(mc), rawX, rawY);
+        NativeInput.cursor(InputAccess.window(mc), rawX, rawY);
         handler(mc).blockwright$setXpos(rawX);
         handler(mc).blockwright$setYpos(rawY);
     }
@@ -154,7 +155,8 @@ public final class Mouse {
     public static Map<String, Object> button(Minecraft mc, int button, int action, int modifiers) {
         List<Map<String, Object>> observed = new ArrayList<>(1);
         HeldKeys.holding(modifiers, () -> observed.add(InputWitness.watch(
-            () -> handler(mc).blockwright$onPress(InputAccess.window(mc), button, action, modifiers))));
+            () -> handler(mc).blockwright$onPress(InputAccess.window(mc), NativeInput.button(button), action,
+                NativeInput.modifiers(modifiers)))));
         return observed.get(0);
     }
 
@@ -212,7 +214,7 @@ public final class Mouse {
             int modifiers) throws Exception {
         Map<String, Object> result = obj(
             "button", buttonName(button),
-            "action", action == GLFW.GLFW_PRESS ? "press" : "release",
+            "action", action == InputCodes.PRESS ? "press" : "release",
             "modifiers", modifiers,
             "screen", ClientGame.screenClass(mc));
         result.put("dispatch", button(mc, button, action, modifiers));
@@ -266,8 +268,8 @@ public final class Mouse {
         boolean screenOpen = ClientGame.screen(mc) != null;
         List<Object> presses = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            presses.add(obj("press", button(mc, button, GLFW.GLFW_PRESS, modifiers),
-                "release", button(mc, button, GLFW.GLFW_RELEASE, modifiers)));
+            presses.add(obj("press", button(mc, button, InputCodes.PRESS, modifiers),
+                "release", button(mc, button, InputCodes.RELEASE, modifiers)));
         }
         return obj(
             "x", x,
@@ -289,12 +291,12 @@ public final class Mouse {
     public static Map<String, Object> clickScreen(Minecraft mc, double x, double y, int button, String handle) {
         Screen screen = ClientGame.screen(mc, "click on it");
         Object widget = handle == null || handle.isBlank() ? null : Handles.resolve(handle);
-        boolean clicked = InputAccess.click(screen, x, y, button);
-        boolean released = InputAccess.release(screen, x, y, button);
+        boolean clicked = InputAccess.click(screen, x, y, NativeInput.button(button));
+        boolean released = InputAccess.release(screen, x, y, NativeInput.button(button));
         boolean handled = clicked || released;
         boolean pressed = false;
         if (!handled && widget instanceof AbstractButton pressable && InputAccess.visible(pressable) && pressable.active) {
-            InputAccess.press(pressable, x, y, button);
+            InputAccess.press(pressable, x, y, NativeInput.button(button));
             handled = true;
             pressed = true;
         }
@@ -350,9 +352,9 @@ public final class Mouse {
 
         setRaw(mc, rawX(mc.getWindow(), fromX), rawY(mc.getWindow(), fromY));
         Map<String, Object> start = cursor(mc);
-        Map<String, Object> press = button(mc, button, GLFW.GLFW_PRESS, modifiers);
+        Map<String, Object> press = button(mc, button, InputCodes.PRESS, modifiers);
         int active = handler(mc).blockwright$activeButton();
-        boolean armed = active == button && handler(mc).blockwright$mousePressedTime() > 0;
+        boolean armed = active == NativeInput.button(button) && handler(mc).blockwright$mousePressedTime() > 0;
         int[] dispatched = {0};
         HeldKeys.holding(modifiers, () -> {
             for (int step = 1; step <= steps; step++) {
@@ -363,7 +365,7 @@ public final class Mouse {
             }
         });
         Map<String, Object> end = cursor(mc);
-        Map<String, Object> release = button(mc, button, GLFW.GLFW_RELEASE, modifiers);
+        Map<String, Object> release = button(mc, button, InputCodes.RELEASE, modifiers);
         return obj(
             "from", start,
             "to", end,

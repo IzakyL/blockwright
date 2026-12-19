@@ -5,8 +5,6 @@ import dev.blockwright.api.Registration;
 
 import java.util.function.IntPredicate;
 
-import org.lwjgl.glfw.GLFW;
-
 /**
  * Keys that read as held while an event is dispatched, on the {@link Hooks#KEY_DOWN} slot: screens ask GLFW
  * ({@code Screen.hasShiftDown}, {@code InputConstants.isKeyDown}) rather than read an event's modifier bits,
@@ -17,15 +15,21 @@ public final class HeldKeys {
     private HeldKeys() {
     }
 
-    /** Whether GLFW key {@code key} is one of the modifiers in the bit set {@code modifiers}. */
+    /** Whether native key {@code key} is one of the modifiers in the bit set {@code modifiers}. */
     public static boolean isModifierHeld(int modifiers, int key) {
-        return switch (key) {
-            case GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT -> (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
-            case GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL -> (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
-            case GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_RIGHT_ALT -> (modifiers & GLFW.GLFW_MOD_ALT) != 0;
-            case GLFW.GLFW_KEY_LEFT_SUPER, GLFW.GLFW_KEY_RIGHT_SUPER -> (modifiers & GLFW.GLFW_MOD_SUPER) != 0;
-            default -> false;
-        };
+        if (key == NativeInput.key(InputCodes.KEY_LEFT_SHIFT) || key == NativeInput.key(InputCodes.KEY_RIGHT_SHIFT)) {
+            return (modifiers & InputCodes.MOD_SHIFT) != 0;
+        }
+        if (key == NativeInput.key(InputCodes.KEY_LEFT_CONTROL) || key == NativeInput.key(InputCodes.KEY_RIGHT_CONTROL)) {
+            return (modifiers & InputCodes.MOD_CONTROL) != 0;
+        }
+        if (key == NativeInput.key(InputCodes.KEY_LEFT_ALT) || key == NativeInput.key(InputCodes.KEY_RIGHT_ALT)) {
+            return (modifiers & InputCodes.MOD_ALT) != 0;
+        }
+        if (key == NativeInput.key(InputCodes.KEY_LEFT_SUPER) || key == NativeInput.key(InputCodes.KEY_RIGHT_SUPER)) {
+            return (modifiers & InputCodes.MOD_SUPER) != 0;
+        }
+        return false;
     }
 
     /**
@@ -43,7 +47,7 @@ public final class HeldKeys {
                 return true;
             }
             for (int each : extra) {
-                if (each == key) {
+                if (NativeInput.key(each) == key) {
                     return true;
                 }
             }

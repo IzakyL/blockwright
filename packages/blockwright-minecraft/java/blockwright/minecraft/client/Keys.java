@@ -5,6 +5,8 @@ import static blockwright.minecraft.core.Values.obj;
 import blockwright.minecraft.core.Args;
 import blockwright.minecraft.core.Fail;
 import blockwright.minecraft.core.client.ClientGame;
+import blockwright.minecraft.core.client.InputCodes;
+import blockwright.minecraft.core.client.NativeInput;
 import blockwright.minecraft.core.client.HeldKeys;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
@@ -20,7 +22,6 @@ import java.util.Map;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Keyboard input through the game's own handlers: keybinds by name (whatever key or button they are bound
@@ -44,10 +45,10 @@ public final class Keys {
             int bits = 0;
             for (Object name : names) {
                 bits |= switch (String.valueOf(name).toLowerCase(Locale.ROOT)) {
-                    case "shift" -> GLFW.GLFW_MOD_SHIFT;
-                    case "ctrl", "control" -> GLFW.GLFW_MOD_CONTROL;
-                    case "alt" -> GLFW.GLFW_MOD_ALT;
-                    case "super", "meta", "cmd" -> GLFW.GLFW_MOD_SUPER;
+                    case "shift" -> InputCodes.MOD_SHIFT;
+                    case "ctrl", "control" -> InputCodes.MOD_CONTROL;
+                    case "alt" -> InputCodes.MOD_ALT;
+                    case "super", "meta", "cmd" -> InputCodes.MOD_SUPER;
                     default -> throw Fail.invalid("modifiers: unknown modifier " + name + " (shift, ctrl, alt, super)");
                 };
             }
@@ -107,12 +108,12 @@ public final class Keys {
             "key", key.getName(),
             "screen", ClientGame.screenClass(mc));
         if (type == InputConstants.Type.MOUSE) {
-            result.put("dispatch", Mouse.button(mc, key.getValue(), pressed ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, modifiers));
+            result.put("dispatch", Mouse.button(mc, NativeInput.wireButton(key.getValue()), pressed ? InputCodes.PRESS : InputCodes.RELEASE, modifiers));
         } else {
             int keysym = InputAccess.keysym(key);
             int scancode = InputAccess.scancode(key);
             HeldKeys.holding(modifiers, () -> InputAccess.key(mc, keysym, scancode,
-                pressed ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, modifiers));
+                pressed ? InputCodes.PRESS : InputCodes.RELEASE, modifiers));
         }
         result.put("screenOpen", screenOpen);
         return result;
@@ -122,9 +123,9 @@ public final class Keys {
 
     public static int keyAction(String action) {
         return switch (action == null ? "" : action.trim().toLowerCase(Locale.ROOT)) {
-            case "press" -> GLFW.GLFW_PRESS;
-            case "release" -> GLFW.GLFW_RELEASE;
-            case "repeat" -> GLFW.GLFW_REPEAT;
+            case "press" -> InputCodes.PRESS;
+            case "release" -> InputCodes.RELEASE;
+            case "repeat" -> InputCodes.REPEAT;
             default -> throw Fail.invalid("key action must be press, release or repeat; got " + action);
         };
     }
@@ -132,11 +133,11 @@ public final class Keys {
     /** One GLFW key event through {@code KeyboardHandler.keyPress}, modifiers held while it is dispatched. */
     public static Map<String, Object> raw(Minecraft mc, int keyCode, int scanCode, int action, int modifiers) {
         String screen = ClientGame.screenClass(mc);
-        HeldKeys.holding(modifiers, () -> InputAccess.key(mc, keyCode, scanCode, action, modifiers));
+        HeldKeys.holding(modifiers, () -> InputAccess.key(mc, NativeInput.key(keyCode), scanCode, action, modifiers));
         return obj(
             "keyCode", keyCode,
             "scanCode", scanCode,
-            "action", action == GLFW.GLFW_PRESS ? "press" : action == GLFW.GLFW_RELEASE ? "release" : "repeat",
+            "action", action == InputCodes.PRESS ? "press" : action == InputCodes.RELEASE ? "release" : "repeat",
             "modifiers", modifiers,
             "screen", screen,
             "screenAfter", ClientGame.screenClass(mc));
@@ -191,14 +192,14 @@ public final class Keys {
         if (!args.has("keyCode")) {
             throw Fail.invalid("key needs text, keybind or keyCode");
         }
-        int keyCode = (int) args.integer("keyCode", -1, GLFW.GLFW_KEY_LAST, 0);
+        int keyCode = (int) args.integer("keyCode", -1, InputCodes.KEY_LAST, 0);
         int scanCode = (int) args.integer("scanCode", 0, Integer.MAX_VALUE, 0);
         if (!action.equals("tap")) {
             return raw(mc, keyCode, scanCode, keyAction(action), modifiers);
         }
         boolean screenOpen = ClientGame.screen(mc) != null;
-        Map<String, Object> pressed = raw(mc, keyCode, scanCode, GLFW.GLFW_PRESS, modifiers);
-        Map<String, Object> released = raw(mc, keyCode, scanCode, GLFW.GLFW_RELEASE, modifiers);
+        Map<String, Object> pressed = raw(mc, keyCode, scanCode, InputCodes.PRESS, modifiers);
+        Map<String, Object> released = raw(mc, keyCode, scanCode, InputCodes.RELEASE, modifiers);
         released.put("tap", true);
         released.put("press", pressed);
         return screenOpen ? released : Settle.afterTick(ctx, released);
