@@ -188,3 +188,12 @@ test('Windows-packed Linux drivers get tar mode 0755 with a valid checksum and u
     assert.throws(() => normalizeLinuxDriverMode(path), /exactly one regular Linux driver/);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('optional game targets are versioned separately and unknown names cannot enter a bundle', () => {
+  const version = checkVersions();
+  const names = agentNames(version, ['fabric-1.20.1', 'fabric-1.21.11', 'neoforge26']);
+  assert.ok(names.includes(`blockwright-fabric-1.20.1-agent-${version}.jar`));
+  assert.ok(names.includes(`blockwright-fabric-1.21.11-agent-${version}.jar`));
+  assert.ok(names.includes(`blockwright-neoforge26-agent-${version}.jar`));
+  assert.throws(() => agentNames(version, ['../other']), /Unknown agent/);
+});

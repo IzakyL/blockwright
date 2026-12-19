@@ -34,8 +34,10 @@ export function run(command, args = [], options = {}) {
   return execFileSync(command === 'node' ? process.execPath : command, args, { cwd: root, stdio: 'inherit', windowsHide: true, ...options });
 }
 export function gradle(project, args) {
-  const wrapper = project === 'forge-agent' ? 'neoforge-agent' : project;
-  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
+  const wrapper = ['forge-agent', 'fabric-agent'].includes(project) ? 'neoforge-agent' : project;
+  const modern = project === 'neoforge26-agent' || project === 'fabric-modern-agent';
+  const home = modern ? process.env.JAVA25_HOME ?? process.env.JAVA_HOME_25_X64 ?? process.env.JAVA_HOME : process.env.JAVA_HOME;
+  const java = home ? join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
   return run(java, ['-Dorg.gradle.appname=gradlew', '-classpath', join(root, wrapper, 'gradle/wrapper/gradle-wrapper.jar'),
     'org.gradle.wrapper.GradleWrapperMain', '-p', join(root, project), ...args]);
 }
@@ -70,7 +72,7 @@ export function nativeSourceHash() {
       else files.push(child);
     }
   };
-  for (const dir of ['crates', 'forge-agent', 'neoforge-agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
+  for (const dir of ['crates', 'forge-agent', 'neoforge-agent', 'fabric-agent', 'fabric-modern-agent', 'neoforge26-agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
   for (const file of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.gitattributes', 'scripts/release-lib.mjs', 'scripts/artifact-lib.mjs', 'scripts/build-native.mjs', 'scripts/build-agents.mjs', 'scripts/build-release.mjs', 'scripts/third-party.mjs']) files.push(join(root, file));
   return hashSources(root, files);
 }
