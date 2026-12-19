@@ -10,16 +10,17 @@ import {
   WORLD,
   world,
 } from "@izakyl/blockwright-minecraft";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft world area in a real game: world queries, console commands with captured output,
  * probes, tick control, in-game waits while the world sprints, performance sampling and a graceful stop.
  */
 
-const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const OFFSCREEN = path.join(LIVE_DIR, "blockwright-offscreen.toml");
+const options = visualGameOptions();
+const version = options.loader ? liveTarget().version : "1.21.1";
+const modern = version === "1.21.11" || version.startsWith("26.");
+const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-world" : "mc-world";
 
 test.describe.configure({ mode: "serial" });
 
@@ -33,10 +34,9 @@ test.describe("minecraft world on an offscreen pair", () => {
   test.beforeAll(async () => {
     test.setTimeout(900_000);
     mc = await launchGame({
-      cwd: LIVE_DIR,
-      config: OFFSCREEN,
-      server: { trace: "test-results/mc-world-server.ndjson", instance: "mc-world-s" },
-      client: { trace: "test-results/mc-world-client.ndjson", instance: "mc-world-c" },
+      ...options,
+      server: { ...options.server, trace: `test-results/${prefix}-server.ndjson`, instance: `${prefix}-s` },
+      client: { ...options.client, trace: `test-results/${prefix}-client.ndjson`, instance: `${prefix}-c` },
     });
     const [player] = await world.players(mc.server);
     base = { x: Math.floor(player!.position.x) + 3, y: Math.floor(player!.position.y), z: Math.floor(player!.position.z) + 3 };
@@ -51,7 +51,7 @@ test.describe("minecraft world on an offscreen pair", () => {
     await mc.server.ensure(WORLD);
     const status = await world.status(mc.server);
     expect(status.worlds.map((w) => w.dimension)).toContain("minecraft:overworld");
-    expect(status).toMatchObject({ playerCount: 1, worldCount: status.worlds.length, version: "1.21.1" });
+    expect(status).toMatchObject({ playerCount: 1, worldCount: status.worlds.length, version });
     expect(status.tick).toBeGreaterThan(0);
 
     const dimensions = await world.dimensions(mc.server);
@@ -62,8 +62,8 @@ test.describe("minecraft world on an offscreen pair", () => {
     expect(time).toMatchObject({ dimension: "minecraft:overworld", gameTime: expect.any(Number), timeOfDay: time.dayTime % 24000 });
 
     const rules = await world.gamerules(mc.server);
-    expect(rules.doDaylightCycle).toMatch(/^(true|false)$/);
-    expect(Number(rules.randomTickSpeed)).toBeGreaterThanOrEqual(0);
+    expect(modern ? rules.advance_time : rules.doDaylightCycle).toMatch(/^(true|false)$/);
+    expect(Number(modern ? rules.random_tick_speed : rules.randomTickSpeed)).toBeGreaterThanOrEqual(0);
 
     const players = await world.players(mc.server);
     expect(players).toHaveLength(1);
@@ -102,7 +102,8 @@ test.describe("minecraft world on an offscreen pair", () => {
     const chest = { ...base, x: base.x + 1 };
     await world.command(mc.server, [
       `fill ${at(base)} ${at({ x: base.x + 1, y: base.y + 1, z: base.z + 1 })} minecraft:stone`,
-      `setblock ${at(chest)} minecraft:chest{Items:[{Slot:0b,id:"minecraft:diamond",count:3}]}`,
+      `setblock ${at(chest)} minecraft:chest`,
+      `item replace block ${at(chest)} container.0 with minecraft:diamond 3`,
     ]);
     try {
       const stone = await world.block(mc.server, base);
