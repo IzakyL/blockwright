@@ -2,6 +2,7 @@ package blockwright.minecraft.core.client;
 
 import blockwright.minecraft.core.Fail;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 
 import java.util.Locale;
 
@@ -65,6 +66,6 @@ public final class ClientGame {
 
     /** The class name of what is open, or null. */
     public static String screenClass(Minecraft mc) {
-        return ClientDisplay.screen(mc) == null ? null : ClientDisplay.screen(mc).getClass().getName();
+        return ClientDisplay.screen(mc) == null ? null : MemberNames.sourceClass(ClientDisplay.screen(mc).getClass());
     }
 }

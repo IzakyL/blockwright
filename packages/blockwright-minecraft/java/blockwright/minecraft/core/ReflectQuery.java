@@ -1,5 +1,7 @@
 package blockwright.minecraft.core;
 
+import dev.blockwright.api.MemberNames;
+
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -55,7 +57,7 @@ public final class ReflectQuery {
             return null;
         }
         Map<String, Object> node = new LinkedHashMap<>();
-        node.put("class", target.getClass().getName());
+        node.put("class", MemberNames.sourceClass(target.getClass()));
         node.put("index", index);
         Integer repeat = seen.get(target);
         if (repeat != null) {

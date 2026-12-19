@@ -10,6 +10,7 @@ import blockwright.minecraft.core.Reflect;
 import blockwright.minecraft.core.Wait;
 import blockwright.minecraft.core.client.ClientGame;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -62,8 +63,8 @@ public final class Screens {
             return null;
         }
         Map<String, Object> info = obj(
-            "className", screen.getClass().getName(),
-            "superClassName", screen.getClass().getSuperclass().getName(),
+            "className", MemberNames.sourceClass(screen.getClass()),
+            "superClassName", MemberNames.sourceClass(screen.getClass().getSuperclass()),
             "title", screen.getTitle().getString(),
             "width", screen.width,
             "height", screen.height,
@@ -71,7 +72,7 @@ public final class Screens {
             "pauses", screen.isPauseScreen(),
             "container", screen instanceof AbstractContainerScreen<?>);
         if (screen instanceof AbstractContainerScreen<?> container) {
-            info.put("menu", container.getMenu().getClass().getName());
+            info.put("menu", MemberNames.sourceClass(container.getMenu().getClass()));
             info.put("left", InputAccess.left(container));
             info.put("top", InputAccess.top(container));
         }
@@ -82,7 +83,7 @@ public final class Screens {
     public static boolean isA(Object screen, String name) {
         for (Class<?> type = screen == null ? null : screen.getClass(); type != null && type != Object.class;
              type = type.getSuperclass()) {
-            if (type.getName().contains(name)) {
+            if (MemberNames.sourceClass(type).contains(name) || type.getName().contains(name)) {
                 return true;
             }
         }
@@ -109,7 +110,7 @@ public final class Screens {
     }
 
     public static Map<String, Object> widget(GuiEventListener child, int index, boolean handles) {
-        String className = child.getClass().getName();
+        String className = MemberNames.sourceClass(child.getClass());
         String label = null;
         String tooltip = null;
         boolean enabled = true;
@@ -141,7 +142,7 @@ public final class Screens {
             "tooltip", tooltip,
             "value", value(child),
             "className", className,
-            "superClassName", child.getClass().getSuperclass().getName(),
+            "superClassName", MemberNames.sourceClass(child.getClass().getSuperclass()),
             "index", index,
             "x", x,
             "y", y,
@@ -304,7 +305,7 @@ public final class Screens {
             if (screen != null && isA(screen, className)) {
                 return info(mc);
             }
-            return Wait.pending(obj("screen", screen == null ? null : screen.getClass().getName()));
+            return Wait.pending(obj("screen", screen == null ? null : MemberNames.sourceClass(screen.getClass())));
         });
     }
 
@@ -436,7 +437,7 @@ public final class Screens {
                     return true;
                 }
             }
-            return Wait.pending(obj("screen", ClientGame.screen(mc) == null ? null : ClientGame.screen(mc).getClass().getName(),
+            return Wait.pending(obj("screen", ClientGame.screen(mc) == null ? null : MemberNames.sourceClass(ClientGame.screen(mc).getClass()),
                 "closesOnEsc", closesOnEsc, "escapes", escapes[0]));
         }).thenApply(result -> obj("closed", true, "dismissed", escapes[0] > 0, "initialScreen", initial, "escapes", escapes[0],
             "elapsedMs", result.elapsedMs()));

@@ -144,7 +144,7 @@ public final class Keys {
 
     /** Text typed into whatever has focus on the open screen, one code point at a time. */
     public static Map<String, Object> type(Minecraft mc, String text) {
-        String screen = ClientGame.screen(mc, "type text").getClass().getName();
+        String screen = MemberNames.sourceClass(ClientGame.screen(mc, "type text").getClass());
         long window = InputAccess.window(mc);
         KeyboardHandlerAccessor keyboard = (KeyboardHandlerAccessor) mc.keyboardHandler;
         int sent = 0;

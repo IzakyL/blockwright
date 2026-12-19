@@ -6,6 +6,7 @@ import blockwright.minecraft.core.Args;
 import blockwright.minecraft.core.Fail;
 import blockwright.minecraft.core.Wait;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.Epoch;
 import dev.blockwright.api.TaskException;
 
@@ -102,7 +103,7 @@ public final class Settle {
             return true;
         }
         Object open = ClientGame.screen(Minecraft.getInstance());
-        screen[0] = open == null ? null : open.getClass().getName();
+        screen[0] = open == null ? null : MemberNames.sourceClass(open.getClass());
         return open == null;
     }
 

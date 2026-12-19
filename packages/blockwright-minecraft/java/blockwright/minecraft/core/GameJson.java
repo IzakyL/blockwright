@@ -2,6 +2,8 @@ package blockwright.minecraft.core;
 
 import static blockwright.minecraft.core.Values.obj;
 
+import dev.blockwright.api.MemberNames;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -235,7 +237,7 @@ public final class GameJson {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         result.put("found", blockEntity != null);
         if (blockEntity != null) {
-            result.put("blockEntity", blockEntity.getClass().getName());
+            result.put("blockEntity", MemberNames.sourceClass(blockEntity.getClass()));
         }
         List<Object> slots = null;
         if (blockEntity instanceof Container container) {
@@ -251,7 +253,7 @@ public final class GameJson {
                 }
                 result.put("size", handler.getSlots());
                 result.put("source", "item-handler-capability");
-                result.put("handlerType", handler.getClass().getName());
+                result.put("handlerType", MemberNames.sourceClass(handler.getClass()));
             }
         }
         if (slots == null) {

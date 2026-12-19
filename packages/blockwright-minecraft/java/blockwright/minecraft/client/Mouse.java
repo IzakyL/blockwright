@@ -11,6 +11,7 @@ import blockwright.minecraft.core.client.ClientGame;
 import blockwright.minecraft.core.client.HeldKeys;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.TaskException;
 import dev.blockwright.api.access.MouseHandlerAccessor;
 
@@ -242,9 +243,9 @@ public final class Mouse {
         }
         return new TaskException(Fail.HOVER_MISMATCH, target == null
             ? "nothing is hovered, so no press was sent"
-            : "the hovered " + target.getClass().getName() + " is not within the target, so no press was sent",
+            : "the hovered " + MemberNames.sourceClass(target.getClass()) + " is not within the target, so no press was sent",
             target == null ? obj("hovered", null)
-                : obj("hovered", obj("class", target.getClass().getName(), "handle", Handles.registerShared(target))));
+                : obj("hovered", obj("class", MemberNames.sourceClass(target.getClass()), "handle", Handles.registerShared(target))));
     }
 
     /**
@@ -298,7 +299,7 @@ public final class Mouse {
             pressed = true;
         }
         return obj("handled", handled, "pressedButton", pressed, "x", x, "y", y,
-            "button", buttonName(button), "screen", screen.getClass().getName(), "screenAfter", ClientGame.screenClass(mc));
+            "button", buttonName(button), "screen", MemberNames.sourceClass(screen.getClass()), "screenAfter", ClientGame.screenClass(mc));
     }
 
     // ---- scroll and drag ----

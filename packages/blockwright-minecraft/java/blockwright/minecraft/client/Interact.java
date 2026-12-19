@@ -9,6 +9,7 @@ import blockwright.minecraft.core.Levels;
 import blockwright.minecraft.core.client.ClientGame;
 import blockwright.minecraft.core.client.Settle;
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 
 import java.util.Map;
 import java.util.UUID;
@@ -127,7 +128,7 @@ public final class Interact {
         Minecraft mc = ClientGame.mc(ctx);
         LocalPlayer player = ClientGame.player(mc, "click in the world");
         if (ClientGame.screen(mc) != null) {
-            throw Fail.unavailable("a screen is open (" + ClientGame.screen(mc).getClass().getName() + "), which would take the click");
+            throw Fail.unavailable("a screen is open (" + MemberNames.sourceClass(ClientGame.screen(mc).getClass()) + "), which would take the click");
         }
         Map<String, Object> hit = ClientState.hitResult(mc.hitResult);
         Args expect = args.object("expect");

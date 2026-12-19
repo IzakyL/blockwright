@@ -3,6 +3,7 @@ package blockwright.minecraft.core;
 import static blockwright.minecraft.core.Values.obj;
 
 import dev.blockwright.api.Context;
+import dev.blockwright.api.MemberNames;
 import dev.blockwright.api.TaskException;
 
 import java.io.PrintWriter;
@@ -66,7 +67,7 @@ public final class Reflection {
                 result.put("truncated", false);
                 return result;
             }
-            result.put("rootType", subject.getClass().getName());
+            result.put("rootType", MemberNames.sourceClass(subject.getClass()));
             result.put("tree", query.walk(subject));
             result.put("nodeCount", query.nodeCount());
             result.put("truncated", query.truncated());
@@ -128,7 +129,7 @@ public final class Reflection {
                     if (owner == null) {
                         throw Fail.notFound("path " + className + "." + staticPath + " resolved to null");
                     }
-                    result.put("ownerType", owner.getClass().getName());
+                    result.put("ownerType", MemberNames.sourceClass(owner.getClass()));
                     invocation = Reflect.resolveInvocation(owner, method, args, argTypes, returnType);
                 }
             } else {
@@ -141,7 +142,7 @@ public final class Reflection {
                 if (owner == null) {
                     throw Fail.notFound("path " + path + " resolved to null");
                 }
-                result.put("ownerType", owner.getClass().getName());
+                result.put("ownerType", MemberNames.sourceClass(owner.getClass()));
                 invocation = Reflect.resolveInvocation(owner, method, args, argTypes, returnType);
             }
             result.put("signature", invocation.signature);
@@ -156,10 +157,10 @@ public final class Reflection {
                 result.put("returned", null);
                 return result;
             }
-            result.put("returnedType", returned.getClass().getName());
+            result.put("returnedType", MemberNames.sourceClass(returned.getClass()));
             if (spec.flag("returnHandle", false)) {
                 result.put("handle", Handles.register(returned));
-                result.put("handleType", returned.getClass().getName());
+                result.put("handleType", MemberNames.sourceClass(returned.getClass()));
             }
             result.put("returned", new Values(Values.Limits.of(spec.object("limits"))).encode(returned));
             return result;
@@ -198,7 +199,7 @@ public final class Reflection {
                     if (owner == null) {
                         throw Fail.notFound("path " + className + "." + staticPath + " resolved to null");
                     }
-                    result.put("ownerType", owner.getClass().getName());
+                    result.put("ownerType", MemberNames.sourceClass(owner.getClass()));
                     previous = Reflect.writeField(owner, field, spec.value("value"));
                 }
             } else {
@@ -211,7 +212,7 @@ public final class Reflection {
                 if (owner == null) {
                     throw Fail.notFound("path " + path + " resolved to null");
                 }
-                result.put("ownerType", owner.getClass().getName());
+                result.put("ownerType", MemberNames.sourceClass(owner.getClass()));
                 previous = Reflect.writeField(owner, field, spec.value("value"));
             }
             result.put("field", field);
@@ -248,7 +249,7 @@ public final class Reflection {
                 String id = root.string("handle");
                 Object object = Handles.resolve(id);
                 resolved.put("handle", id);
-                resolved.put("handleType", object.getClass().getName());
+                resolved.put("handleType", MemberNames.sourceClass(object.getClass()));
                 yield object;
             }
             case "level" -> {
@@ -375,6 +376,6 @@ public final class Reflection {
         cause.printStackTrace(new PrintWriter(trace));
         String text = trace.toString();
         return new TaskException(Fail.REFLECT, what + " threw " + cause,
-            obj("exception", cause.getClass().getName(), "trace", text.length() > 8000 ? text.substring(0, 8000) : text));
+            obj("exception", MemberNames.sourceClass(cause.getClass()), "trace", text.length() > 8000 ? text.substring(0, 8000) : text));
     }
 }
