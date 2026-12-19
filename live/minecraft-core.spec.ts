@@ -60,11 +60,11 @@ const SET_BLOCK = defineTask<{ pos: BlockPos; block: string }, BlockPos>({
   name: "test.setBlock",
   side: "server",
   source: javaTask({
-    imports: ["net.minecraft.core.registries.BuiltInRegistries", "net.minecraft.resources.ResourceLocation"],
+    imports: ["blockwright.minecraft.core.Registered", "net.minecraft.world.level.block.Block"],
     body: `
 Args args = Args.of(ctx);
 var pos = args.blockPos("pos");
-var block = BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(args.string("block")));
+var block = (Block) Registered.of(Block.class, args.string("block"));
 ctx.server().overworld().setBlock(pos, block.defaultBlockState(), 3);
 return Sync.stamp(GameJson.pos(pos));`,
   }),
@@ -108,19 +108,23 @@ test.describe("minecraft core on a live pair", () => {
     await mc.server.ensure();
     await mc.client.ensure();
 
-    const loader = mc.instances.server.loader;
+    const { loader, minecraftVersion } = mc.instances.server;
     const serverModules = (await mc.instances.server.status()).modules.map((m) => m.name);
     const clientModules = (await mc.instances.client.status()).modules.map((m) => m.name);
     expect(serverModules).toEqual([CORE.name]);
     expect(clientModules).toEqual([CORE.name, CORE_CLIENT.name]);
 
     // Ensured already: nothing is sent.
-    expect(await mc.instances.client.ensureModules([CORE.spec(loader), CORE_CLIENT.spec(loader)])).toEqual({ loaded: [], skipped: [CORE.name, CORE_CLIENT.name] });
+    const core = CORE.spec(loader, minecraftVersion);
+    const client = CORE_CLIENT.spec(loader, minecraftVersion);
+    expect(await mc.instances.client.ensureModules([core, client])).toEqual({
+      loaded: [], skipped: [CORE.name, CORE_CLIENT.name],
+    });
 
     // A new connection sends them again; the agent keeps the same compiled versions.
     const before = (await mc.instances.server.status()).modules[0]!.version;
     mc.instances.server.disconnect();
-    expect(await mc.instances.server.ensureModules([CORE.spec(loader)])).toEqual({ loaded: [CORE.name], skipped: [] });
+    expect(await mc.instances.server.ensureModules([core])).toEqual({ loaded: [CORE.name], skipped: [] });
     const after = (await mc.instances.server.status()).modules[0];
     expect(after).toMatchObject({ name: CORE.name, version: before, stale: false });
   });
