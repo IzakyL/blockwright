@@ -13,6 +13,21 @@ test("Forge pairs send the Forge launch RPC to both roles", async () => {
   });
 });
 
+test("Fabric pairs use the version resolved by the driver and preserve explicit agent paths", async () => {
+  await withMockDriver({}, async ({ driver, requests }) => {
+    const pair = await launchPair({ driver, loader: "fabric", config: "pack.toml", server: { agentMod: "test.jar" } });
+    assert.equal(pair.client.loader, "fabric");
+    assert.equal(pair.server.minecraftVersion, "1.21.11");
+    assert.equal(pair.client.minecraftVersion, "1.21.11");
+    const launches = requests().filter(r => r.method === "fabric.launch");
+    assert.deepEqual(launches.map(r => r.params.role), ["server", "client"]);
+    assert.equal(launches[0]!.params.agentMod, "test.jar");
+    assert.equal(launches[0]!.params.agentMods, undefined);
+    assert.equal(launches[1]!.params.serverId, pair.server.instanceId);
+    await pair.close();
+  });
+});
+
 test("two pairs sharing a driver bind clients to their own servers", async () => {
   await withMockDriver({}, async ({ driver, requests }) => {
     const pairs = await Promise.all(["a", "b"].map((name) => launchPair({

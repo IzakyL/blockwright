@@ -114,6 +114,8 @@ export class BlockwrightInstance {
   readonly role: InstanceRole;
   readonly tracePath: string;
   readonly instanceDir: string;
+  /** Resolved game version. Older drivers omit this field. */
+  readonly minecraftVersion: string | undefined;
 
   static {
     traceLogOf = (instance) => instance.#log();
@@ -135,6 +137,7 @@ export class BlockwrightInstance {
     this.role = launch.role;
     this.tracePath = resolve(driver.cwd, launch.tracePath);
     this.instanceDir = launch.instanceDir;
+    this.minecraftVersion = launch.minecraftVersion;
   }
 
   /** The instance's trace file (logs, lifecycle and agent events), read incrementally. */

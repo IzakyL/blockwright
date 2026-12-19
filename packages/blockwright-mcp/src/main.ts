@@ -10,7 +10,7 @@ async function main(): Promise<void> {
 
 Minecraft automation over MCP stdio. Requires a JDK matching the game target.
 Released baseline: Linux x64; Windows x64 candidate.
-  --loader NAME           neoforge (default) or forge
+  --loader NAME           neoforge (default), forge or fabric
   --config PATH           Blockwright TOML configuration
   --cwd PATH              Working directory for game instances
   --cli PATH              Override the bundled driver

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readModuleDir, type GameLoader, type InstanceRole, type ModuleSpec } from "@izakyl/blockwright-client";
@@ -9,7 +9,24 @@ import { readModuleDir, type GameLoader, type InstanceRole, type ModuleSpec } fr
  */
 export const JAVA_ROOT = fileURLToPath(new URL("../../java/", import.meta.url));
 
-const FORGE_ROOT = fileURLToPath(new URL("../../java-forge-1.20.1/", import.meta.url));
+// Later directories override earlier sources by package-relative path.
+function overlays(loader: GameLoader, version?: string): string[] {
+  if (loader === "forge") return ["java-forge-1.20.1"];
+  if (loader === "neoforge") {
+    return version === "26.1.2" ? ["java-modern", "java-neoforge-26.1.2"] : [];
+  }
+  switch (version) {
+    case "1.20.1":
+      return ["java-forge-1.20.1", "java-fabric", "java-fabric-1.20.1"];
+    case "1.21.1":
+      return ["java-fabric", "java-fabric-1.21.1"];
+    case "1.21.11":
+    case "26.4.1":
+      return ["java-fabric", "java-modern", `java-fabric-${version}`];
+    default:
+      throw new Error(`Fabric prefabs require a supported Minecraft version from the driver, got ${version}`);
+  }
+}
 
 /** One Java module of this prefab: one package directory under `java/`, named after the package. */
 export interface PrefabModule {
@@ -20,7 +37,7 @@ export interface PrefabModule {
   /** Instance roles it may be loaded on. A module naming client classes is client-only. */
   readonly roles: readonly InstanceRole[];
   /** Its sources, read from disk once. */
-  spec(loader?: GameLoader): ModuleSpec;
+  spec(loader?: GameLoader, minecraftVersion?: string): ModuleSpec;
 }
 
 export interface DefineModuleOptions {
@@ -39,22 +56,33 @@ export interface DefineModuleOptions {
  */
 export function defineModule(name: string, options: DefineModuleOptions = {}): PrefabModule {
   let base: ModuleSpec | undefined;
-  let forge: ModuleSpec | undefined;
+  const variants = new Map<string, ModuleSpec>();
   const readOptions = options.recursive ? { recursive: true } : {};
   return {
     name,
     requires: options.requires ?? [],
     roles: options.roles ?? ["server", "client"],
-    spec(loader) {
+    spec(loader = "neoforge", minecraftVersion) {
       base ??= readModuleDir(options.root ?? JAVA_ROOT, name, readOptions);
-      if (loader !== "forge" || options.root !== undefined) return base;
-      if (!forge) {
-        const overrides = existsSync(join(FORGE_ROOT, ...name.split(".")))
-          ? readModuleDir(FORGE_ROOT, name, readOptions).sources
-          : {};
-        forge = { name, sources: { ...base.sources, ...overrides } };
+      if (options.root !== undefined) return base;
+      const directories = overlays(loader, minecraftVersion);
+      if (!directories.length) return base;
+      const key = directories.join("/");
+      let variant = variants.get(key);
+      if (!variant) {
+        const sources = { ...base.sources };
+        for (const directory of directories) {
+          const root = join(JAVA_ROOT, "..", directory);
+          const path = join(root, ...name.split("."));
+          if (!existsSync(path)) continue;
+          if (options.recursive || readdirSync(path).some(file => file.endsWith(".java"))) {
+            Object.assign(sources, readModuleDir(root, name, readOptions).sources);
+          }
+        }
+        variant = { name, sources };
+        variants.set(key, variant);
       }
-      return forge;
+      return variant;
     },
   };
 }

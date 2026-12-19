@@ -222,7 +222,7 @@ export const TOOLS: ToolDefinition[] = [
     readOnly: false,
     inputSchema: {
       config: z.string().optional(),
-      loader: z.enum(["neoforge", "forge"]).optional(),
+      loader: z.enum(["neoforge", "forge", "fabric"]).optional(),
       restart: z.boolean().optional(),
       attempts: z.number().int().min(1).max(5).optional(),
     },

@@ -1,11 +1,11 @@
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { isRecord } from "./instance-helpers.js";
-import { resolveBinaryPath, resolveBundledAgent } from "./binary.js";
+import { resolveBinaryPath, resolveBundledAgent, resolveBundledAgents } from "./binary.js";
 import { BlockwrightRequestTimeoutError, BlockwrightRpcError } from "./errors.js";
 import type { GameChannelOptions } from "./game-channel.js";
 import { abandonInstance, BlockwrightInstance } from "./instance.js";
 import type { RequestOptions } from "./types-core.js";
-import type { InstanceLaunchOptions, InstanceLaunchResult, InstanceRole } from "./types-launch.js";
+import type { GameLoader, InstanceLaunchOptions, InstanceLaunchResult, InstanceRole } from "./types-launch.js";
 
 interface JsonRpcResponse {
   jsonrpc: "2.0";
@@ -124,6 +124,7 @@ export class BlockwrightDriver {
         instance: options.instance,
         trace: options.trace,
         agentMod: options.agentMod ?? resolveBundledAgent(loader),
+        agentMods: options.agentMod === undefined ? resolveBundledAgents(loader) : undefined,
         startFrozen: options.startFrozen ?? true,
         ...(options.reuseInstanceDir ? { reuseInstanceDir: true } : {}),
         ...(options.keepInstanceDir ? { keepInstanceDir: true } : {}),
@@ -144,7 +145,7 @@ export class BlockwrightDriver {
   }
 
   /**
-   * One driver RPC over stdio: `ping`, `neoforge.launch`, `forge.launch`, `lifecycle.close` or `game.connect`. The
+   * One driver RPC over stdio: `ping`, `neoforge.launch`, `forge.launch`, `fabric.launch`, `lifecycle.close` or `game.connect`. The
    * driver answers one request at a time, so requests queue and each budget starts when it is sent.
    */
   request<T = unknown>(method: DriverMethod, params?: unknown, options: RequestOptions = {}): Promise<T> {
@@ -378,13 +379,14 @@ const FORCE_CLOSE_TIMEOUT_MS = 5_000;
 const PROTOCOL_DIAGNOSTIC_LINE_LIMIT = 200;
 const MAX_PROTOCOL_DIAGNOSTICS = 100;
 
-export type DriverMethod = "ping" | "neoforge.launch" | "forge.launch" | "lifecycle.close" | "game.connect";
+export type DriverMethod = "ping" | `${GameLoader}.launch` | "lifecycle.close" | "game.connect";
 
 /** The driver's whole stdio surface: lifecycle only. Game traffic never goes through the driver. */
-const DRIVER_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["ping", "neoforge.launch", "forge.launch", "lifecycle.close", "game.connect"]);
+const LAUNCH_METHODS = ["neoforge.launch", "forge.launch", "fabric.launch"] as const;
+const DRIVER_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["ping", ...LAUNCH_METHODS, "lifecycle.close", "game.connect"]);
 
 /** Operations bounded by the game process rather than a budget; its exit ends them. */
-const UNBOUNDED_METHODS: ReadonlySet<string> = new Set<DriverMethod>(["neoforge.launch", "forge.launch", "lifecycle.close"]);
+const UNBOUNDED_METHODS: ReadonlySet<string> = new Set<DriverMethod>([...LAUNCH_METHODS, "lifecycle.close"]);
 
 export function resolveRequestTimeoutMs(
   method: string,

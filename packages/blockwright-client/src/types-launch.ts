@@ -1,4 +1,4 @@
-export type GameLoader = "forge" | "neoforge";
+export type GameLoader = "forge" | "neoforge" | "fabric";
 export type InstanceRole = "server" | "client";
 
 export interface InstanceLaunchOptions {
@@ -22,6 +22,7 @@ export interface InstanceLaunchOptions {
 /** What the driver's launch RPC answers. */
 export interface InstanceLaunchResult {
   instanceId: string;
+  minecraftVersion?: string;
   role: InstanceRole;
   tracePath: string;
   instanceDir: string;
