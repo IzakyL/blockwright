@@ -13,8 +13,9 @@ import { LIVE_DIR, liveTarget, visualGameOptions } from "./helpers";
 
 const options = visualGameOptions("blockwright.toml");
 const legacy = !!options.loader && liveTarget().version === "1.20.1";
-const prefix = legacy ? "forge-mc-media" : "mc-media";
-const OUT = path.join(LIVE_DIR, "test-results", legacy ? "forge-minecraft-media" : "minecraft-media");
+const modern = liveTarget().version === "1.21.11" || liveTarget().version.startsWith("26.");
+const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-media" : legacy ? "forge-mc-media" : "mc-media";
+const OUT = path.join(LIVE_DIR, "test-results", process.env.BW_PLATFORM ?? "", legacy ? "forge-minecraft-media" : "minecraft-media");
 const PLING = "minecraft:block.note_block.pling";
 
 test.describe.configure({ mode: "serial" });
@@ -54,17 +55,26 @@ Minecraft mc = (Minecraft) ctx.client();
 Args args = Args.of(ctx);
 ${legacy
   ? 'mc.options.renderDebug = args.flag("debug", false);'
-  : 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.getDebugOverlay().toggleOverlay();'}
+  : modern
+    ? 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.debugEntries.toggleDebugOverlay();'
+    : 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.getDebugOverlay().toggleOverlay();'}
 mc.player.setXRot((float) args.number("pitch"));
 return true;`,
   }),
 });
 
-/** Draws one filled box (alpha 0.16, which 8 bits cannot hold) through the hooked LevelRenderer call. */
+/** Recent releases draw packed ARGB gizmos. Older renderers receive separate float channels. */
 const FILLED_BOX = defineTask<void, boolean>({
   name: "test.filledBox",
   side: "client",
-  source: javaTask({
+  source: modern ? javaTask({
+    imports: ["net.minecraft.gizmos.CuboidGizmo", "net.minecraft.gizmos.GizmoStyle",
+      "net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives", "net.minecraft.world.phys.AABB"],
+    body: `
+var cube = new CuboidGizmo(new AABB(0, 0, 0, 1, 1, 1), GizmoStyle.fill(0xcc336699), false);
+cube.emit(new DrawableGizmoPrimitives(), 1.0f);
+return true;`,
+  }) : javaTask({
     imports: ["com.mojang.blaze3d.vertex.PoseStack", "com.mojang.blaze3d.vertex.VertexConsumer",
       "net.minecraft.client.renderer.LevelRenderer"],
     body: `
@@ -203,13 +213,15 @@ test.describe("minecraft media on an offscreen pair", () => {
       expect(box.color).toEqual({ r: 0, g: 0, b: 0, a: 0.4 });
       expect(world.batches.length).toBeGreaterThan(0);
 
-      // A filled box's float channels arrive as passed (0.16 has no 8-bit equivalent).
+      // Modern colours are packed, while the float path also tests a non-8-bit alpha.
       const filled = await media.startDraws(mc.client, { channel: "world", maxFrames: 4 });
       await mc.client.run(FILLED_BOX);
       await mc.client.settle({ frames: 2, barrier: false, requireNoScreen: false });
       const drawn = media.drawEntries(await filled.stop(), "filledBox");
       expect(drawn.length, "the filled box drawn by the task").toBeGreaterThan(0);
-      expect(drawn[0]!.color).toEqual({ r: 0.1, g: 0.2, b: 0.3, a: 0.16 });
+      expect(drawn[0]!.color).toEqual(modern
+        ? { r: 0.2, g: 0.4, b: 0.6, a: 0.8 }
+        : { r: 0.1, g: 0.2, b: 0.3, a: 0.16 });
     } finally {
       await mc.client.run(CLIENT_SETUP, { debug: false, pitch: view.pitch });
     }

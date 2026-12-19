@@ -6,6 +6,8 @@
   "mixins": ["ServerTickRateManagerMixin"],
   "client": [
     "CameraMixin",
+    "CuboidGizmoMixin",
+    "ShapeRendererMixin",
     "EntityRendererMixin",
     "FogRendererMixin",
     "GameRendererMixin",

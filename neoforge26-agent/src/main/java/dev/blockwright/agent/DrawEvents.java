@@ -169,6 +169,12 @@ public final class DrawEvents {
         Hooks.WORLD_DRAW.publish(new WorldDraw(WorldDraw.Kind.ITEM, null, stack, null, x, y, z, x, y, z, 0, 0.0F, 0.0F, 0.0F, 0.0F));
     }
 
+    public static void worldBox(WorldDraw.Kind kind, AABB box, int color) {
+        Hooks.WORLD_DRAW.publish(new WorldDraw(kind, null, null, null,
+            box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, 0,
+            (color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f));
+    }
+
     public static void shape(PoseStack poseStack, VoxelShape shape, double offsetX, double offsetY, double offsetZ,
                              float red, float green, float blue, float alpha) {
         if (shape == null) {
