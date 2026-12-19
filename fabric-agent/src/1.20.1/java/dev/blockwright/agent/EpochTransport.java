@@ -23,10 +23,10 @@ final class EpochTransport {
             long nonce = buffer.readVarLong();
             server.execute(() -> EpochChannel.queue(player, nonce));
         });
-        // The client advertises its channels after login. Publish the initial epoch only then.
+        // Registration can fire inside the connection constructor. Send after the handler is installed.
         S2CPlayChannelEvents.REGISTER.register((handler, sender, server, channels) -> {
             if (channels.contains(CHANNEL)) {
-                server.execute(() -> send(handler.player, EpochChannel.current(), 0L));
+                server.execute(() -> EpochChannel.queue(handler.player, 0L));
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(EpochChannel::flush);
