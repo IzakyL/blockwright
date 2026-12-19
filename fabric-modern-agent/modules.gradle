@@ -1,0 +1,33 @@
+// The SDK sends Java sources to the game. Check each effective source against the public agent API.
+def minecraftVersion = providers.gradleProperty('minecraft').getOrElse('26.4.1')
+def prefabs = tasks.register('prepareModules', Sync) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    for (def pkg : file('../packages').listFiles().findAll { it.isDirectory() }.sort()) {
+        into(pkg.name) {
+            from new File(pkg, "java-fabric-${minecraftVersion}")
+            from new File(pkg, 'java-modern')
+            from new File(pkg, 'java-fabric')
+            from new File(pkg, 'java')
+        }
+    }
+    into layout.buildDirectory.dir('prefabs')
+}
+
+def apiJar = tasks.register('apiJar', Jar) {
+    archiveClassifier = 'api'
+    destinationDirectory = layout.buildDirectory.dir('api')
+    from(sourceSets.main.output) {
+        include 'dev/blockwright/api/**'
+    }
+}
+
+sourceSets {
+    modules {
+        java.srcDir prefabs
+        compileClasspath = sourceSets.main.compileClasspath + files(apiJar)
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('compileModulesJava')
+}
