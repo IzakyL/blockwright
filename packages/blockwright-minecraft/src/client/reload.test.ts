@@ -12,5 +12,6 @@ test("resource reload waits on frames, forwards cancellation and diagnoses a que
   assert.equal(calls[0].timeoutMs, 4321);
   assert.equal(calls[0].signal, signal);
   assert.match(calls[0].check, /MemberNames.field\(Minecraft.class, "pendingReload"\)/);
+  assert.ok(calls[0].check.includes("ClientGame.overlay(mc)"));
   assert.match(calls[0].check, /!queued && overlay == null/);
 });

@@ -35,6 +35,10 @@ public final class ClientGame {
         return mc.player;
     }
 
+    public static Object overlay(Minecraft mc) {
+        return ClientDisplay.overlay(mc);
+    }
+
     public static Screen screen(Minecraft mc) {
         return ClientDisplay.screen(mc);
     }

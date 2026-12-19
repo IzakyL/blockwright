@@ -11,6 +11,10 @@ final class ClientDisplay {
         return mc.screen;
     }
 
+    static Object overlay(Minecraft mc) {
+        return mc.getOverlay();
+    }
+
     static boolean hidden(Minecraft mc) {
         return mc.options.hideGui;
     }

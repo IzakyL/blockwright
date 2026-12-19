@@ -7,13 +7,13 @@ export async function waitForResourceReload(client: MinecraftClient, options: Ca
     clock: "frame",
     timeoutMs: options.timeoutMs ?? 180_000,
     signal: options.signal,
-    imports: ["net.minecraft.client.Minecraft", "dev.blockwright.api.MemberNames"],
+    imports: ["net.minecraft.client.Minecraft", "dev.blockwright.api.MemberNames", "blockwright.minecraft.core.client.ClientGame"],
     check: `
 Minecraft mc = (Minecraft) ctx.client();
 var field = Minecraft.class.getDeclaredField(MemberNames.field(Minecraft.class, "pendingReload"));
 field.setAccessible(true);
 boolean queued = field.get(mc) != null;
-var overlay = mc.getOverlay();
+var overlay = ClientGame.overlay(mc);
 if (!queued && overlay == null) return true;
 return Wait.pending(Values.obj("pending", queued,
     "overlay", overlay == null ? "none" : MemberNames.sourceClass(overlay.getClass())));`,
