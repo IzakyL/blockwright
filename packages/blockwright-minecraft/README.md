@@ -50,3 +50,22 @@ and [the complete Playwright example](https://github.com/IzakyL/blockwright/tree
 
 MIT licensed; see LICENSE. Native dependency notices are shipped in
 `@izakyl/blockwright-client/dist/third-party/`.
+
+## LDLib2 panels
+
+Use the optional adapter for LDLib2 screens and container menus. It reads the
+element tree in the client, checks clipping and mouse targets, and exposes
+the panel to the same UI host as vanilla screens.
+
+```ts
+import { ui } from "@izakyl/blockwright-minecraft";
+import { ldlib2Adapter, clickElement } from "@izakyl/blockwright-minecraft/ldlib2";
+
+const host = ui.host([ldlib2Adapter]);
+const view = await host.read(game.client);
+await clickElement(game.client, { id: "confirm" });
+```
+
+For MCP, pass `--ui-adapter @izakyl/blockwright-minecraft/ldlib2`. The Java
+helper uses reflection and loads only for client operations. Call
+`ldlib2Adapter.verify(game.client)` to diagnose missing LDLib2 members.
