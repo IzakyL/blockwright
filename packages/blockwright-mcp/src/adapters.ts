@@ -9,9 +9,7 @@ import type { McpUiAdapter } from "./session.js";
 export async function loadUiAdapters(paths: readonly string[], cwd: string = process.cwd()): Promise<McpUiAdapter[]> {
   const adapters: McpUiAdapter[] = [];
   for (const path of paths) {
-    const module = path === "@izakyl/blockwright-minecraft/ldlib2"
-      ? await import("@izakyl/blockwright-minecraft/ldlib2")
-      : await import(pathToFileURL(resolve(cwd, path)).href) as { default?: unknown };
+    const module = (await import(pathToFileURL(resolve(cwd, path)).href)) as { default?: unknown };
     const exported = Array.isArray(module.default) ? module.default : [module.default];
     for (const adapter of exported) {
       if (typeof (adapter as McpUiAdapter | undefined)?.id !== "string") {

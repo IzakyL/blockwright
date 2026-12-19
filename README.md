@@ -36,11 +36,9 @@ Use JDK 17 for 1.20.1, JDK 21 for 1.21.x and JDK 25 for 26.x.
 The 26.4.1 client needs Vulkan. Use separate worlds for each version.
 
 The development SDK exposes `screen.waitForResourceReload(client)` to wait for
-pending resource work and the loading overlay to clear. For a mod using LDLib2,
-import `readPanel`, `waitForElement` and `clickElement` from
-`@izakyl/blockwright-minecraft/ldlib2` or pass
-`--ui-adapter @izakyl/blockwright-minecraft/ldlib2` to MCP.
-Install the matching LDLib2 mod in the game.
+pending resource work and the loading overlay to clear. It checks each rendered
+frame and returns when the client has no queued reload or loading overlay.
+It does not trigger a reload. The default timeout is 180 seconds.
 
 ## Quick start
 
