@@ -185,8 +185,14 @@ fn build(
     table: Table,
 ) -> Result<LoadedBlockwrightConfig> {
     let forge = table.contains_key("forge");
-    if forge && table.contains_key("neoforge") {
-        bail!("choose either [forge] or [neoforge] for each game configuration");
+    let fabric = table.contains_key("fabric");
+    if [forge, fabric, table.contains_key("neoforge")]
+        .into_iter()
+        .filter(|b| *b)
+        .count()
+        > 1
+    {
+        bail!("choose only one of [forge], [fabric] or [neoforge] for each game configuration");
     }
     let mut config: BlockwrightConfig = serde_path_to_error::deserialize(Value::Table(table))
         .map_err(|error| {
@@ -200,7 +206,9 @@ fn build(
             Some((name, _)) => format!("failed to parse {}#{name}", path.display()),
             None => format!("failed to parse {}", path.display()),
         })?;
-    if forge {
+    if fabric {
+        config.game.loader = Loader::Fabric;
+    } else if forge {
         config.game.loader = Loader::Forge;
     }
     config
@@ -287,7 +295,7 @@ fn table_has_path(table: &Table, segments: &[String]) -> bool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BlockwrightConfig {
-    #[serde(rename = "neoforge", alias = "forge")]
+    #[serde(rename = "neoforge", alias = "forge", alias = "fabric")]
     pub game: GameConfig,
     pub mods: BTreeMap<String, ModSpec>,
     pub trace: TraceConfig,
@@ -483,6 +491,7 @@ pub enum Loader {
     #[default]
     NeoForge,
     Forge,
+    Fabric,
 }
 
 impl Loader {
@@ -490,6 +499,7 @@ impl Loader {
         match self {
             Self::NeoForge => "neoforge",
             Self::Forge => "forge",
+            Self::Fabric => "fabric",
         }
     }
 }
@@ -738,6 +748,17 @@ mod tests {
         let loaded = load_config(&path).unwrap();
         assert_eq!(loaded.config.game.loader, Loader::Forge);
         assert_eq!(loaded.config.game.java.runtime, "java17");
+        fs::write(
+            &path,
+            "[fabric]\nminecraft_version='1.21.1'\nloader_version='0.20.1'",
+        )
+        .unwrap();
+        assert_eq!(
+            load_config(&path).unwrap().config.game.loader,
+            Loader::Fabric
+        );
+        fs::write(&path, "[forge]\n[fabric]").unwrap();
+        assert!(load_config(&path).is_err());
         fs::write(&path, "[forge]\n[neoforge]").unwrap();
         assert!(load_config(&path).is_err());
     }

@@ -311,6 +311,7 @@ pub async fn sync(configs: &[LoadedBlockwrightConfig]) -> Result<SyncReport> {
 
     let manifest = loaded.root.join(match loaded.config.game.loader {
         crate::config::Loader::NeoForge => MANIFEST,
+        crate::config::Loader::Fabric => ".blockwright/fabric/mods.json",
         crate::config::Loader::Forge => ".blockwright/forge/mods.json",
     });
     if let Some(parent) = manifest.parent() {

@@ -32,6 +32,10 @@ pub struct RuntimeRequirements {
 impl ResolvedVersions {
     pub fn client_id(&self) -> String {
         match self.loader {
+            Loader::Fabric => format!(
+                "fabric-loader-{}-{}",
+                self.loader_version, self.minecraft_version
+            ),
             Loader::Forge => format!("{}-forge-{}", self.minecraft_version, self.loader_version),
             Loader::NeoForge => format!("neoforge-{}", self.loader_version),
         }
@@ -39,6 +43,7 @@ impl ResolvedVersions {
 
     pub fn group_path(&self) -> &'static str {
         match self.loader {
+            Loader::Fabric => "net/fabricmc/fabric-loader",
             Loader::Forge => "net/minecraftforge/forge",
             Loader::NeoForge => NEOFORGE_GROUP_PATH,
         }
@@ -47,12 +52,32 @@ impl ResolvedVersions {
     pub fn artifact_version(&self) -> String {
         match self.loader {
             Loader::Forge => format!("{}-{}", self.minecraft_version, self.loader_version),
-            Loader::NeoForge => self.loader_version.clone(),
+            Loader::Fabric | Loader::NeoForge => self.loader_version.clone(),
         }
     }
 }
 
 pub async fn resolve_versions(game: &GameConfig) -> Result<ResolvedVersions> {
+    if game.loader == Loader::Fabric {
+        anyhow::ensure!(
+            matches!(
+                game.minecraft_version.as_str(),
+                "1.20.1" | "1.21.1" | "1.21.11" | "26.4.1"
+            ),
+            "unsupported Fabric Minecraft version: {}",
+            game.minecraft_version
+        );
+        let version = &game.loader_version;
+        anyhow::ensure!(
+            version.split('.').count() == 3 && version.split('.').all(|n| n.parse::<u16>().is_ok()),
+            "pin a numeric Fabric loader_version such as 0.20.1"
+        );
+        return Ok(ResolvedVersions {
+            loader: Loader::Fabric,
+            minecraft_version: game.minecraft_version.clone(),
+            loader_version: version.clone(),
+        });
+    }
     if game.loader == Loader::Forge {
         anyhow::ensure!(game.minecraft_version == "1.20.1" && game.loader_version == "47.4.10",
             "Forge support requires minecraft_version = \"1.20.1\" and loader_version = \"47.4.10\"");
@@ -152,6 +177,9 @@ pub(crate) fn parse_maven_versions(metadata: &str) -> Vec<String> {
 
 fn minecraft_version_from_loader(loader_version: &str) -> String {
     let mut parts = loader_version.split('.');
+    if loader_version.starts_with("26.") {
+        return parts.take(3).collect::<Vec<_>>().join(".");
+    }
     match (parts.next(), parts.next()) {
         (Some(major), Some(minor)) => format!("1.{major}.{minor}"),
         _ => loader_version.to_string(),
@@ -180,6 +208,9 @@ pub async fn ensure_installer(store_dir: &Path, versions: &ResolvedVersions) -> 
     }
 
     let base = match versions.loader {
+        Loader::Fabric => {
+            anyhow::bail!("Fabric uses launcher metadata instead of a Forge installer")
+        }
         Loader::Forge => "https://maven.minecraftforge.net",
         Loader::NeoForge => NEOFORGE_MAVEN_BASE,
     };
@@ -202,6 +233,16 @@ const AGENT_LOADER: &str = "[21.1.233,)";
 const AGENT_JAVA_RELEASE: u16 = 21;
 
 pub fn runtime_requirements(game: &GameConfig, resolved: &ResolvedVersions) -> RuntimeRequirements {
+    if resolved.loader == Loader::Fabric || resolved.minecraft_version == "26.1.2" {
+        let java = required_java(&resolved.minecraft_version);
+        return RuntimeRequirements {
+            java_runtime: game.java.runtime.clone(),
+            minimum_java: java,
+            managed_agent_minecraft: format!("[{}]", resolved.minecraft_version),
+            managed_agent_loader: format!("[{}]", resolved.loader_version),
+            managed_agent_java_release: java,
+        };
+    }
     if resolved.loader == Loader::Forge {
         return RuntimeRequirements {
             java_runtime: game.java.runtime.clone(),
@@ -296,12 +337,33 @@ mod tests {
     #[test]
     fn infers_minecraft_version_from_neoforge_loader_version() {
         assert_eq!(minecraft_version_from_loader("21.1.233"), "1.21.1");
-        assert_eq!(minecraft_version_from_loader("26.1.2.65-beta"), "1.26.1");
+        assert_eq!(minecraft_version_from_loader("26.1.2.65-beta"), "26.1.2");
     }
 
     #[test]
     fn filters_latest_loader_by_configured_minecraft_version() {
         assert_eq!(loader_version_prefix_for_minecraft("1.21.1"), "21.1.");
         assert_eq!(loader_version_prefix_for_minecraft("26.1.2"), "26.1.2.");
+    }
+
+    #[tokio::test]
+    async fn fabric_versions_require_a_pinned_loader_and_matching_java() {
+        for (mc, java) in [
+            ("1.20.1", 17),
+            ("1.21.1", 21),
+            ("1.21.11", 21),
+            ("26.4.1", 25),
+        ] {
+            let mut config = GameConfig {
+                loader: Loader::Fabric,
+                minecraft_version: mc.into(),
+                ..Default::default()
+            };
+            assert!(resolve_versions(&config).await.is_err());
+            config.loader_version = "0.20.1".into();
+            let resolved = resolve_versions(&config).await.unwrap();
+            assert_eq!(resolved.client_id(), format!("fabric-loader-0.20.1-{mc}"));
+            assert_eq!(runtime_requirements(&config, &resolved).minimum_java, java);
+        }
     }
 }

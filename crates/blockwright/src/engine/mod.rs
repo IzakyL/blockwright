@@ -1,3 +1,4 @@
+mod fabric;
 pub(crate) mod launch;
 pub(crate) mod managed_client;
 
@@ -166,12 +167,16 @@ pub async fn prepare_launch(
     let lock = blocking(move || LaunchLock::acquire(&lock_dir, &locked_dir)).await?;
     refuse_running_instance_dir(&instance_dir)?;
     if options.reuse_instance_dir || options.keep_instance_dir {
-        let other_loader = match game.loader {
-            crate::config::Loader::NeoForge => "net/minecraftforge/forge",
-            crate::config::Loader::Forge => "net/neoforged/neoforge",
-        };
+        let libraries = instance_dir.join("libraries");
+        let has_other_loader = [
+            "net/minecraftforge/forge",
+            "net/neoforged/neoforge",
+            "net/fabricmc/fabric-loader",
+        ]
+        .iter()
+        .any(|&path| path != resolved.group_path() && libraries.join(path).is_dir());
         anyhow::ensure!(
-            !instance_dir.join("libraries").join(other_loader).is_dir(),
+            !has_other_loader,
             "cannot reuse {} with {loader}: it was installed for a different loader",
             instance_dir.display()
         );
@@ -196,6 +201,7 @@ pub async fn prepare_launch(
 
     let runtime_version = match resolved.loader {
         crate::config::Loader::NeoForge => resolved.loader_version.clone(),
+        crate::config::Loader::Fabric => format!("fabric-{}", resolved.loader_version),
         crate::config::Loader::Forge => format!("forge-{}", resolved.loader_version),
     };
     let runtime_key = runtime_key(role, &resolved.minecraft_version, &runtime_version);
@@ -256,7 +262,7 @@ pub async fn prepare_launch(
     if let Some(endpoint) = &options.control_endpoint {
         env.insert("BLOCKWRIGHT_CONTROL_ENDPOINT".to_string(), endpoint.clone());
     }
-    if resolved.loader == crate::config::Loader::Forge
+    if resolved.loader != crate::config::Loader::NeoForge
         && role == InstanceRole::Client
         && matches!(
             game.client.display.device,
@@ -374,10 +380,15 @@ async fn ensure_runtime(
     fs::create_dir_all(&staging)
         .with_context(|| format!("failed to create {}", staging.display()))?;
     let built = async {
-        let installer = loader::ensure_installer(store_dir, resolved).await?;
-        launch::install_runtime(&loaded.config.game, role, resolved, &installer, &staging).await?;
-        if resolved.loader == crate::config::Loader::Forge {
-            crate::mappings::prepare(&staging).await?;
+        if resolved.loader == crate::config::Loader::Fabric {
+            fabric::install(role, resolved, &staging).await?;
+        } else {
+            let installer = loader::ensure_installer(store_dir, resolved).await?;
+            launch::install_runtime(&loaded.config.game, role, resolved, &installer, &staging)
+                .await?;
+            if resolved.loader == crate::config::Loader::Forge {
+                crate::mappings::prepare(&staging).await?;
+            }
         }
         let sealing = staging.clone();
         blocking(move || seal_runtime(&sealing)).await

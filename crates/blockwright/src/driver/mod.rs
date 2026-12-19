@@ -290,8 +290,10 @@ async fn handle_request(request: Value, instances: SharedInstances) -> Result<Va
     match method {
         "ping" => Ok(json!({ "pong": true })),
         "game.connect" => call(method, params, instances, connect_game).await,
-        "neoforge.launch" | "forge.launch" => {
-            let loader = if method == "forge.launch" {
+        "neoforge.launch" | "forge.launch" | "fabric.launch" => {
+            let loader = if method == "fabric.launch" {
+                blockwright::config::Loader::Fabric
+            } else if method == "forge.launch" {
                 blockwright::config::Loader::Forge
             } else {
                 blockwright::config::Loader::NeoForge

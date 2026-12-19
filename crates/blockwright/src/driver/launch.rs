@@ -110,7 +110,10 @@ pub(crate) async fn launch(
             instance_name: params.instance,
             trace_path,
             control_endpoint: Some(control_endpoint),
-            agent_mod_path: params.agent_mod,
+            agent_mod_path: match params.agent_mods {
+                Some(mut agents) => agents.remove(&loaded.config.game.minecraft_version),
+                None => params.agent_mod,
+            },
             reuse_instance_dir: params.reuse_instance_dir,
             keep_instance_dir: params.keep_instance_dir,
             start_frozen: params.start_frozen,

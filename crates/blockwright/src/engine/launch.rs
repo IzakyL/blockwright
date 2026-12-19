@@ -44,7 +44,10 @@ pub(super) fn seed_and_launch(
     let game = &loaded.config.game;
     let role = options.role;
     let mut args = blockwright_jvm_args(&game.jvm_args, instance_id, role, options, coverage_agent);
-    if resolved.loader == crate::config::Loader::Forge {
+    if resolved.loader == crate::config::Loader::Forge
+        || (resolved.loader == crate::config::Loader::Fabric
+            && resolved.minecraft_version.starts_with("1."))
+    {
         let mappings = instance_dir.join("blockwright-mappings.txt");
         args.push(format!("-Dblockwright.mappings={}", mappings.display()));
     }
@@ -72,9 +75,15 @@ pub(super) fn seed_and_launch(
                 "-Dblockwright.server.portFile={}",
                 port_file.display()
             ));
-            let launch_args_file = launch_args_file(instance_dir, resolved)?;
-            let mut args = java_arguments(instance_dir, &args, &[])?;
-            args.push(format!("@{}", launch_args_file.display()));
+            let mut args = if resolved.loader == crate::config::Loader::Fabric {
+                args.extend(super::fabric::server_args(instance_dir, resolved)?);
+                java_arguments(instance_dir, &args, &[])?
+            } else {
+                let launch_args_file = launch_args_file(instance_dir, resolved)?;
+                let mut args = java_arguments(instance_dir, &args, &[])?;
+                args.push(format!("@{}", launch_args_file.display()));
+                args
+            };
             args.extend(game.server.args.clone());
             LaunchCommand {
                 command: game.java.runtime.clone(),
@@ -229,8 +238,24 @@ pub(super) fn resolve_agent_mod_path(
         return Some(loaded.resolve_path(path));
     }
 
-    let loader = loaded.config.game.loader.id();
-    jar_search_dirs(loaded, Path::new(&format!("{loader}-agent/build/libs")))
+    let game = &loaded.config.game;
+    let loader = match game.loader {
+        crate::config::Loader::Fabric => format!("fabric-{}", game.minecraft_version),
+        crate::config::Loader::NeoForge if game.minecraft_version == "26.1.2" => {
+            "neoforge26".to_string()
+        }
+        other => other.id().to_string(),
+    };
+    let libs = if game.loader == crate::config::Loader::Fabric {
+        let project = match game.minecraft_version.as_str() {
+            "1.20.1" | "1.21.1" => "fabric-agent",
+            _ => "fabric-modern-agent",
+        };
+        format!("{project}/build/{}/libs", game.minecraft_version)
+    } else {
+        format!("{loader}-agent/build/libs")
+    };
+    jar_search_dirs(loaded, Path::new(&libs))
         .into_iter()
         .find_map(|dir| find_jar(&dir, &format!("blockwright-{loader}-agent-")))
 }
@@ -347,7 +372,9 @@ fn prepare_client_command(
     let launch = managed_client::build_client_launch_metadata(
         game_dir,
         &version_id,
-        None,
+        (versions.loader == crate::config::Loader::Fabric)
+            .then(|| game_dir.join("client.jar"))
+            .as_deref(),
         &game.client.account,
     )?;
     let mut jvm_args = blockwright_jvm_args.to_vec();

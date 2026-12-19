@@ -1,4 +1,4 @@
-//! Join the two mapping files already materialized by the Forge installer.
+//! Join installer or intermediary mappings with Mojang's official names.
 //! Keep the result in the local runtime. No mappings ship with Blockwright.
 use std::{
     collections::HashMap,
@@ -71,21 +71,76 @@ fn join(srg: &str, official: &str) -> Result<String> {
         } else if value.starts_with("f_") {
             members.insert((owner, name, "-".to_owned()), value);
         } else if let Some(id) = parts.next().filter(|id| id.starts_with("m_")) {
-            let mut desc = String::new();
-            let mut rest = value;
-            while let Some((prefix, tail)) = rest.split_once('L') {
-                let (class, after) = tail.split_once(';').context("bad TSRG descriptor")?;
-                desc.push_str(prefix);
-                desc.push('L');
-                desc.push_str(classes.get(class).copied().unwrap_or(class));
-                desc.push(';');
-                rest = after;
-            }
-            desc.push_str(rest);
+            let desc = translate_descriptor(value, &classes)?;
             members.insert((owner, name, desc), id);
         }
     }
 
+    write_members(&members, official)
+}
+
+fn translate_descriptor(value: &str, classes: &HashMap<&str, &str>) -> Result<String> {
+    let mut desc = String::new();
+    let mut rest = value;
+    while let Some((prefix, tail)) = rest.split_once('L') {
+        let (class, after) = tail.split_once(';').context("bad mapping descriptor")?;
+        desc.push_str(prefix);
+        desc.push('L');
+        desc.push_str(classes.get(class).copied().unwrap_or(class));
+        desc.push(';');
+        rest = after;
+    }
+    desc.push_str(rest);
+    Ok(desc)
+}
+
+// Fabric intermediary v1 and Mojang's ProGuard map share their obfuscated namespace.
+// Emit classes before members so the agent can translate both directions in one pass.
+pub(crate) fn fabric(tiny: &str, official: &str) -> Result<String> {
+    let mut lines = tiny.lines();
+    anyhow::ensure!(
+        lines.next() == Some("v1\tofficial\tintermediary"),
+        "unexpected Fabric intermediary namespace"
+    );
+    let names: HashMap<_, _> = official
+        .lines()
+        .filter(|s| !s.starts_with(' '))
+        .filter_map(|s| s.strip_suffix(':')?.split_once(" -> "))
+        .map(|(name, raw)| (raw, name.replace('.', "/")))
+        .collect();
+    let classes: HashMap<_, _> = names
+        .iter()
+        .map(|(&key, val)| (key, val.as_str()))
+        .collect();
+    let mut table = String::new();
+    let mut members = HashMap::new();
+    for line in lines {
+        let mut parts = line.split('\t');
+        let kind = parts.next().context("missing mapping kind")?;
+        let raw = parts.next().context("missing mapping owner")?;
+        let Some(&owner) = classes.get(raw) else {
+            continue;
+        };
+        if kind == "CLASS" {
+            let runtime = parts.next().context("missing intermediary class")?;
+            writeln!(table, "{owner} {runtime}")?;
+        } else {
+            let desc = parts.next().context("missing intermediary descriptor")?;
+            let name = parts.next().context("missing obfuscated name")?;
+            let runtime = parts.next().context("missing intermediary name")?;
+            let desc = if kind == "FIELD" {
+                "-".to_owned()
+            } else {
+                translate_descriptor(desc, &classes)?
+            };
+            members.insert((owner, name, desc), runtime);
+        }
+    }
+    table.push_str(&write_members(&members, official)?);
+    Ok(table)
+}
+
+fn write_members(members: &HashMap<(&str, &str, String), &str>, official: &str) -> Result<String> {
     let mut table = String::new();
     let mut current = String::new();
     for line in official.lines() {
@@ -116,7 +171,7 @@ fn join(srg: &str, official: &str) -> Result<String> {
         }
     }
     if table.is_empty() {
-        bail!("Forge installer mappings did not match any Mojang members");
+        bail!("runtime mappings did not match any Mojang members");
     }
     Ok(table)
 }
@@ -129,5 +184,12 @@ mod tests {
         let srg = "tsrg2 left right\na game/World\n\ta f_1_\n\ta (I)V m_2_\n\ta ([La;)La; m_3_\n\t\tstatic";
         let names = "game.World -> a:\n    int time -> a\n    1:2:void step(int) -> a\n    game.World find(game.World[]) -> a";
         assert_eq!(join(srg, names).unwrap(), "game/World f_1_ - time\ngame/World m_2_ (I)V step\ngame/World m_3_ ([Lgame/World;)Lgame/World; find\n");
+    }
+
+    #[test]
+    fn fabric_matches_obfuscated_methods_by_named_array_descriptor() {
+        let tiny="v1\tofficial\tintermediary\nCLASS\ta\tnet/minecraft/class_1\nFIELD\ta\tI\ta\tfield_1\nMETHOD\ta\t([La;)La;\ta\tmethod_1";
+        let official="game.World -> a:\n    int time -> a\n    int find(int) -> a\n    game.World find(game.World[]) -> a";
+        assert_eq!(fabric(tiny,official).unwrap(),"game/World net/minecraft/class_1\ngame/World field_1 - time\ngame/World method_1 ([Lgame/World;)Lgame/World; find\n");
     }
 }
