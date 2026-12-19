@@ -60,3 +60,33 @@ processResources {
 }
 
 if (legacy) apply from: 'legacy.gradle'
+
+// Match the SDK's per-file overlays, including the older Minecraft API on 1.20.1.
+def prefab = file('../packages/blockwright-minecraft')
+def overlays = ["java-fabric-${gameVersion}", 'java-fabric']
+if (legacy) overlays.add('java-forge-1.20.1')
+overlays.add('java')
+def roots = overlays.collect { new File(prefab, it) }.findAll { it.isDirectory() }
+def apiJar = tasks.register('apiJar', Jar) {
+    archiveClassifier = 'api'
+    destinationDirectory = layout.buildDirectory.dir('api')
+    from(sourceSets.main.output) {
+        include 'dev/blockwright/api/**'
+    }
+}
+
+sourceSets {
+    modules {
+        java.setSrcDirs(roots)
+        java.exclude { entry ->
+            if (entry.directory) return false
+            def source = roots.find { new File(it, entry.path).isFile() }
+            entry.file != new File(source, entry.path)
+        }
+        compileClasspath = sourceSets.main.compileClasspath + files(apiJar)
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('compileModulesJava')
+}
