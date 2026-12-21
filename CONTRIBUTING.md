@@ -43,6 +43,11 @@ usage. For a shorter fixture smoke test:
 npm run test:live -- live/test-fixtures.spec.ts --workers=1
 ```
 
+The OpenGL feature regression uses a resource-only mod in `live/fixtures/opengl-version`.
+Build it with `cd neoforge-agent && ./gradlew glFeatureFixtureJar`, then run
+`npm run test:live -- live/opengl-feature.spec.ts live/offscreen.spec.ts --workers=1`
+from the repository root with the locally built driver and agent.
+
 Keep package versions synchronized with `npm run version:release -- VERSION`.
 Update the changelog for user-visible changes. Add regression tests for behavioral
 changes and preserve the Linux x64 release boundary until another platform has

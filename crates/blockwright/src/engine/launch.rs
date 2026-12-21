@@ -331,7 +331,8 @@ fn remove_stale_port_file(port_file: &Path) -> Result<()> {
     }
 }
 
-/// A client never opens a window, so NeoForge's early loading window is always off.
+/// Disable NeoForge's visible loading window. The agent supplies FML's GL feature version from
+/// the actual render context; the fallback GLFW window has no context on the EGL backend.
 fn prepare_client_files(game_dir: &Path) -> Result<()> {
     let config_dir = game_dir.join("config");
     fs::create_dir_all(&config_dir)
@@ -727,6 +728,25 @@ public static void main(String[] args) {
 
         let body = fs::read_to_string(temp.path().join("config").join("fml.toml")).unwrap();
         assert!(body.contains("earlyWindowControl = false"), "{body}");
+    }
+
+    #[test]
+    fn client_files_disable_stale_early_window_settings_on_reuse() {
+        let temp = TempDir::new("early_window_reuse");
+        fs::create_dir_all(temp.path().join("config")).unwrap();
+        fs::write(
+            temp.path().join("config/fml.toml"),
+            "earlyWindowControl = true\nearlyWindowProvider = \"fmlearlywindow\"\n",
+        )
+        .unwrap();
+
+        prepare_client_files(temp.path()).unwrap();
+        prepare_client_files(temp.path()).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(temp.path().join("config/fml.toml")).unwrap(),
+            "earlyWindowControl = false\n"
+        );
     }
 
     #[test]

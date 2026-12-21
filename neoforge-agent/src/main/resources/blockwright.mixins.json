@@ -17,6 +17,7 @@
     "LevelRendererMixin",
     "LibraryMixin",
     "LoadingErrorScreenMixin",
+    "NoVizFallbackMixin",
     "RenderSystemMixin",
     "RenderTypeMixin",
     "ToastComponentMixin",

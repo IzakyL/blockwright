@@ -105,3 +105,10 @@ processResources {
         )
     }
 }
+
+tasks.register("glFeatureFixtureJar", Jar) {
+    description = "Build the minimal live-test mod requiring an actual OpenGL 3.2 context."
+    archiveFileName = "opengl-version.jar"
+    destinationDirectory = layout.buildDirectory.dir("fixtures")
+    from("../live/fixtures/opengl-version")
+}

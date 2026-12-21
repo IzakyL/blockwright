@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Report the actual offscreen OpenGL context version to NeoForge mod feature checks,
+  allowing compatible mods with `openGLVersion` requirements to load while keeping
+  the early loading window disabled.
+
 ## 0.1.0-alpha.3 — 2026-11-02
 
 - Default test servers to `sync-chunk-writes=false`, so disposable worlds no longer
