@@ -953,9 +953,20 @@ mod tests {
                 .await
                 .is_err()
         );
-        let rebound = TcpListener::bind(address)
-            .await
-            .expect("failed launch leaked its listener");
+        // Tests running in parallel fork children that hold a copy of this socket until
+        // they exec, so only a listener that stays bound counts as a leak.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let rebound = loop {
+            match TcpListener::bind(address).await {
+                Ok(listener) => break listener,
+                Err(error) => assert!(
+                    error.kind() == std::io::ErrorKind::AddrInUse
+                        && tokio::time::Instant::now() < deadline,
+                    "failed launch leaked its listener: {error}"
+                ),
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
         drop(rebound);
         blockwright::platform::remove_owned_dir_all(&root).unwrap();
     }
