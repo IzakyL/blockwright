@@ -51,7 +51,8 @@ export const sha256 = path => createHash('sha256').update(readFileSync(path)).di
 /** Portable path identities and LF text; binary inputs are always hashed byte-for-byte. */
 export function hashSources(base, files) {
   const hash = createHash('sha256');
-  const textExtensions = new Set(['.rs', '.java', '.gradle', '.kts', '.toml', '.lock', '.properties', '.md', '.mjs', '.js', '.ts', '.json', '.sh', '.bat', '.yml', '.yaml', '.xml', '.txt']);
+  const textExtensions = new Set(['.rs', '.java', '.gradle', '.kts', '.toml', '.lock', '.properties', '.md', '.mjs', '.js', '.ts', '.json', '.sh', '.bat', '.yml', '.yaml', '.xml', '.txt',
+    '.accesswidener', '.cfg', '.mcmeta']);
   for (const file of [...files].sort((a, b) => slashPath(relative(base, a)) < slashPath(relative(base, b)) ? -1 : 1)) {
     const bytes = readFileSync(file);
     hash.update(slashPath(relative(base, file)));

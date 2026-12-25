@@ -64,6 +64,11 @@ test('source hashes normalize text line endings and root paths, but preserve bin
     put(join(first, 'build.gradle'), 'plugins {\n}\n');
     put(join(second, 'build.gradle'), 'plugins {\r\n}\r\n');
     assert.equal(hashSources(first, [join(first, 'build.gradle')]), hashSources(second, [join(second, 'build.gradle')]));
+    for (const name of ['blockwright.accesswidener', 'accesstransformer.cfg', 'pack.mcmeta']) {
+      put(join(first, name), 'one\ntwo\n');
+      put(join(second, name), 'one\r\ntwo\r\n');
+      assert.equal(hashSources(first, [join(first, name)]), hashSources(second, [join(second, name)]));
+    }
     put(join(first, 'binary.jar'), Buffer.from([13, 10]));
     put(join(second, 'binary.jar'), Buffer.from([10]));
     assert.notEqual(hashSources(first, [join(first, 'binary.jar')]), hashSources(second, [join(second, 'binary.jar')]));

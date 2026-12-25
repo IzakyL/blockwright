@@ -15,6 +15,9 @@
 *.bat text eol=crlf
 *.yml text eol=lf
 *.yaml text eol=lf
+*.accesswidener text eol=lf
+*.cfg text eol=lf
+*.mcmeta text eol=lf
 gradlew text eol=lf
 *.jar binary
 *.png binary
