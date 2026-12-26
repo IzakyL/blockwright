@@ -6,6 +6,8 @@
   26.4.1 and NeoForge 26.1.2, with versioned SDK sources and runtime profiles.
 - Run every client on Linux offscreen, as NeoForge 1.21.1 clients already did. No client
   needs a display or Xvfb, and clients running side by side no longer share a mouse pointer.
+- Arrange the agents and the SDK's Java in layers for shared code, Minecraft versions, loaders and
+  platforms. Builds fail when a layer replaces a shared file without declaring it.
 - Keep the world frozen after a bounded sprint without simulating an extra tick.
 - Add `screen.waitForResourceReload()` to wait for queued client reloads and the loading overlay.
 

@@ -1,3 +1,0 @@
-loom {
-    accessWidenerPath = file("src/1.20.1/resources/blockwright.accesswidener")
-}

@@ -479,7 +479,7 @@ pub struct GameConfig {
     pub jvm_args: Vec<String>,
     pub instances_dir: PathBuf,
     pub instance_name: Option<String>,
-    /// The agent mod jar; found under neoforge-agent/build/libs when unset.
+    /// The agent mod jar; found under agent/<platform>/build/libs when unset.
     pub agent_mod: Option<PathBuf>,
     pub server: ServerConfig,
     pub client: ClientConfig,

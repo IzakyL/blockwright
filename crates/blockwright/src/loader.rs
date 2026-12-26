@@ -227,7 +227,7 @@ pub async fn ensure_installer(store_dir: &Path, versions: &ResolvedVersions) -> 
     Ok(jar_path)
 }
 
-/// What the bundled agent is built for (neoforge-agent/gradle.properties).
+/// What the bundled agent is built for (agent/neoforge-1.21.1/gradle.properties).
 const AGENT_MINECRAFT: &str = "[1.21.1]";
 const AGENT_LOADER: &str = "[21.1.233,)";
 const AGENT_JAVA_RELEASE: u16 = 21;

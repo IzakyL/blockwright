@@ -246,15 +246,13 @@ pub(super) fn resolve_agent_mod_path(
         }
         other => other.id().to_string(),
     };
-    let libs = if game.loader == crate::config::Loader::Fabric {
-        let project = match game.minecraft_version.as_str() {
-            "1.20.1" | "1.21.1" => "fabric-agent",
-            _ => "fabric-modern-agent",
-        };
-        format!("{project}/build/{}/libs", game.minecraft_version)
-    } else {
-        format!("{loader}-agent/build/libs")
+    let project = match (game.loader, game.minecraft_version.as_str()) {
+        (crate::config::Loader::Fabric, version) => format!("fabric-{version}"),
+        (crate::config::Loader::Forge, _) => "forge-1.20.1".to_string(),
+        (crate::config::Loader::NeoForge, "26.1.2") => "neoforge-26.1.2".to_string(),
+        (crate::config::Loader::NeoForge, _) => "neoforge-1.21.1".to_string(),
     };
+    let libs = format!("agent/{project}/build/libs");
     jar_search_dirs(loaded, Path::new(&libs))
         .into_iter()
         .find_map(|dir| find_jar(&dir, &format!("blockwright-{loader}-agent-")))

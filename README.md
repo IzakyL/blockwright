@@ -109,7 +109,7 @@ For MCP pass `--loader forge --config forge.toml`. Existing configurations
 default to NeoForge. Use Minecraft 1.20.1 Mojang names in Java tasks, modules and
 `reflect` queries. The driver derives the runtime mappings from the local Forge
 installation. For Java reflection in a custom task, use
-[`MemberNames`](neoforge-agent/API.md#reflection) to translate member names.
+[`MemberNames`](agent/API.md#reflection) to translate member names.
 
 The preview includes world queries and commands, frozen steps and sprints,
 client synchronization, inventory input and screenshots. Freezing keeps players
@@ -159,7 +159,7 @@ account's permissions; use trusted configurations and modules.
 ## Development and releases
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [release instructions](docs/releasing.md),
-the [Java API](neoforge-agent/API.md), and the [Minecraft prefab guide](packages/blockwright-minecraft/PREFAB.md).
+the [Java API](agent/API.md), and the [Minecraft prefab guide](packages/blockwright-minecraft/PREFAB.md).
 This is a pre-1.0 API; changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 Blockwright is MIT licensed. Included dependencies retain their own licenses;

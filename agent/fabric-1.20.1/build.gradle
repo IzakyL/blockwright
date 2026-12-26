@@ -1,0 +1,11 @@
+plugins {
+    id "fabric-loom" version "1.10.5"
+}
+
+ext.fabricApiVersion = "0.92.6+1.20.1"
+ext.javaRelease = 17
+apply from: "../loader/fabric/fabric.gradle"
+
+loom {
+    accessWidenerPath = file("resources/blockwright.accesswidener")
+}

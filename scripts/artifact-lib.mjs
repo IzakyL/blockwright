@@ -102,21 +102,20 @@ export function validateArtifact(directory, expected) {
 // Release builds keep the qualified baseline. Additional targets can be built
 // independently so testing one platform never requires every game's toolchain.
 export const extraAgents = {
-  'fabric-1.20.1': ['fabric-agent', '1.20.1'],
-  'fabric-1.21.1': ['fabric-agent', '1.21.1'],
-  'fabric-1.21.11': ['fabric-modern-agent', '1.21.11'],
-  'fabric-26.4.1': ['fabric-modern-agent', '26.4.1'],
-  neoforge26: ['neoforge26-agent'],
+  'fabric-1.20.1': 'agent/fabric-1.20.1',
+  'fabric-1.21.1': 'agent/fabric-1.21.1',
+  'fabric-1.21.11': 'agent/fabric-1.21.11',
+  'fabric-26.4.1': 'agent/fabric-26.4.1',
+  neoforge26: 'agent/neoforge-26.1.2',
 };
 
 export const agentArtifacts = (version, extras = []) => [
-  ['forge-agent', `blockwright-forge-agent-${version}.jar`],
-  ['neoforge-agent', `blockwright-neoforge-agent-${version}.jar`],
+  ['agent/forge-1.20.1', `blockwright-forge-agent-${version}.jar`],
+  ['agent/neoforge-1.21.1', `blockwright-neoforge-agent-${version}.jar`],
   ['coverage-report', `blockwright-coverage-${version}.jar`],
   ...extras.map(key => {
     if (!Object.hasOwn(extraAgents, key)) throw new Error(`Unknown agent: ${key}`);
-    const [project, minecraft] = extraAgents[key];
-    return [project, `blockwright-${key}-agent-${version}.jar`, minecraft];
+    return [extraAgents[key], `blockwright-${key}-agent-${version}.jar`];
   }),
 ];
 export const agentNames = (version, extras) => agentArtifacts(version, extras).map(([, name]) => name).sort();

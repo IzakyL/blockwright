@@ -72,11 +72,30 @@ Some tests assume the supplied flat world, default inventory and vanilla UI.
 Set `BW_FORGE_AGENT` to an absolute path to test a rebuilt Forge agent jar
 before assembling a new development bundle.
 
+## Agent source layers
+
+Each directory `agent/<loader>-<version>/` is one Gradle build and holds only what is specific to that
+platform. The code it shares comes from layers:
+
+| Directory | Holds |
+| --- | --- |
+| `agent/common/` | The game channel, task compilation and execution, capture and everything else that compiles everywhere |
+| `agent/minecraft/<version>/` | Mixins, rendering, input and accessors that follow the Minecraft version. `legacy` serves 1.20.1 and 1.21.1, `modern` serves 1.21.11 and 26.x, `26` serves both 26.x versions |
+| `agent/loader/<loader>/` | Entry point, lifecycle, networking and class loading |
+
+`agent/layers.json` lists each platform's layers, most general first. A file that replaces one from a more
+general layer must be listed under `overrides` for its own layer, and a shared file that a platform cannot
+use must be listed under its `omits`. Every Gradle build checks the entries of all platforms and fails on an
+undeclared or stale one. The SDK's Java in `packages/blockwright-minecraft/java/` follows the same rules with
+its own `layers.json`, which the SDK also reads at run time.
+
+`agent/agent.gradle` implements the layers, and `agent/agent.properties` holds the agent version.
+
 ## Versioned development agents
 
 The Linux development bundle can include any subset of these targets. Keep
 JDK 21 as `JAVA_HOME` for the baseline builds and set `JAVA25_HOME` to
-JDK 25 for the two modern Gradle projects. Also install JDK 17 for 1.20.1.
+JDK 25 for the Fabric 1.21.11, Fabric 26.4.1 and NeoForge 26.1.2 builds. Also install JDK 17 for 1.20.1.
 
 | BW_PLATFORM | Build target | Loader | Game JDK |
 | --- | --- | --- | --- |

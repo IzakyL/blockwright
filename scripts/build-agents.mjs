@@ -21,10 +21,9 @@ rmSync(join(output, 'manifest.json'), { force: true });
 rmSync(join(output, 'agents'), { recursive: true, force: true });
 mkdirSync(join(output, 'agents'));
 rmSync(join(output, 'third-party'), { recursive: true, force: true });
-for (const [project, name, minecraft] of projects) {
-  const properties = minecraft ? [`-Pminecraft=${minecraft}`] : [];
-  gradle(project, ['--no-daemon', ...properties, ...(args.includes('--offline') ? ['--offline'] : []), 'clean', 'build']);
-  const jar = join(root, project, 'build', minecraft ?? '', 'libs', name);
+for (const [project, name] of projects) {
+  gradle(project, ['--no-daemon', ...(args.includes('--offline') ? ['--offline'] : []), 'clean', 'build']);
+  const jar = join(root, project, 'build/libs', name);
   if (!statSync(jar).size) throw new Error(`Missing agent artifact: ${jar}`);
   cpSync(jar, join(output, 'agents', name));
 }

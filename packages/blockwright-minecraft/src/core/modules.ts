@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readModuleDir, type GameLoader, type InstanceRole, type ModuleSpec } from "@izakyl/blockwright-client";
@@ -6,29 +6,25 @@ import { readModuleDir, type GameLoader, type InstanceRole, type ModuleSpec } fr
 /**
  * The prefab's Java lives in `java/` at the package root (next to `dist/` and `src/`, shipped through
  * package.json "files"). From `dist/core/modules.js` (and `src/core/modules.ts`) that is `../../java/`.
+ * Each layer below it (`common`, `minecraft/<version>`, `loader/<loader>`, `<platform>`) holds packages.
  */
 export const JAVA_ROOT = fileURLToPath(new URL("../../java/", import.meta.url));
 
-// Later directories override earlier sources by package-relative path.
-function overlays(loader: GameLoader, version?: string): string[] {
-  if (loader === "forge") return ["java-forge-1.20.1"];
-  if (loader === "neoforge") {
-    return version === "26.1.2" ? ["java-modern", "java-neoforge-26.1.2"] : [];
+// The Gradle builds compile the same layers and reject replacements that this file does not declare.
+let platforms: Record<string, string[]> | undefined;
+
+/** The source layers of a platform, most general first: a later one replaces a file by package-relative path. */
+function layers(loader: GameLoader, version?: string): string[] {
+  platforms ??= (JSON.parse(readFileSync(join(JAVA_ROOT, "layers.json"), "utf8")) as { platforms: Record<string, string[]> }).platforms;
+  const listed = platforms[`${loader}-${version}`];
+  if (listed) return listed;
+  if (loader === "fabric") {
+    throw new Error(`Fabric prefabs require a supported Minecraft version from the driver, got ${version}`);
   }
-  switch (version) {
-    case "1.20.1":
-      return ["java-forge-1.20.1", "java-fabric", "java-fabric-1.20.1"];
-    case "1.21.1":
-      return ["java-fabric", "java-fabric-1.21.1"];
-    case "1.21.11":
-    case "26.4.1":
-      return ["java-fabric", "java-modern", `java-fabric-${version}`];
-    default:
-      throw new Error(`Fabric prefabs require a supported Minecraft version from the driver, got ${version}`);
-  }
+  return platforms[loader === "forge" ? "forge-1.20.1" : "neoforge-1.21.1"]!;
 }
 
-/** One Java module of this prefab: one package directory under `java/`, named after the package. */
+/** One Java module of this prefab: one package directory across the layers of `java/`, named after the package. */
 export interface PrefabModule {
   /** The Java package and the module name, e.g. `blockwright.minecraft.core`. */
   readonly name: string;
@@ -44,7 +40,7 @@ export interface DefineModuleOptions {
   requires?: readonly PrefabModule[];
   /** Default both. */
   roles?: readonly InstanceRole[];
-  /** Where the package directories live; default {@link JAVA_ROOT}. */
+  /** Where the package directories live, unlayered; default the layers of {@link JAVA_ROOT}. */
   root?: string;
   /** Also take the `.java` files of its subpackages (one module spanning several packages). */
   recursive?: boolean;
@@ -58,30 +54,30 @@ export function defineModule(name: string, options: DefineModuleOptions = {}): P
   let base: ModuleSpec | undefined;
   const variants = new Map<string, ModuleSpec>();
   const readOptions = options.recursive ? { recursive: true } : {};
+  const layered = (directories: readonly string[]): ModuleSpec => {
+    const sources: Record<string, string> = {};
+    for (const directory of directories) {
+      const root = join(JAVA_ROOT, directory);
+      const path = join(root, ...name.split("."));
+      if (!existsSync(path)) continue;
+      if (options.recursive || readdirSync(path).some(file => file.endsWith(".java"))) {
+        Object.assign(sources, readModuleDir(root, name, readOptions).sources);
+      }
+    }
+    const paths = Object.keys(sources).sort();
+    if (!paths.length) throw new Error(`module ${name}: no .java files in ${directories.join(", ")} under ${JAVA_ROOT}`);
+    return { name, sources: Object.fromEntries(paths.map(path => [path, sources[path]!])) };
+  };
   return {
     name,
     requires: options.requires ?? [],
     roles: options.roles ?? ["server", "client"],
     spec(loader = "neoforge", minecraftVersion) {
-      base ??= readModuleDir(options.root ?? JAVA_ROOT, name, readOptions);
-      if (options.root !== undefined) return base;
-      const directories = overlays(loader, minecraftVersion);
-      if (!directories.length) return base;
-      const key = directories.join("/");
+      if (options.root !== undefined) return base ??= readModuleDir(options.root, name, readOptions);
+      const directories = layers(loader, minecraftVersion);
+      const key = directories.join("\n");
       let variant = variants.get(key);
-      if (!variant) {
-        const sources = { ...base.sources };
-        for (const directory of directories) {
-          const root = join(JAVA_ROOT, "..", directory);
-          const path = join(root, ...name.split("."));
-          if (!existsSync(path)) continue;
-          if (options.recursive || readdirSync(path).some(file => file.endsWith(".java"))) {
-            Object.assign(sources, readModuleDir(root, name, readOptions).sources);
-          }
-        }
-        variant = { name, sources };
-        variants.set(key, variant);
-      }
+      if (!variant) variants.set(key, variant = layered(directories));
       return variant;
     },
   };

@@ -30,7 +30,7 @@ const ECHO = defineTask<{ n: number }, number>({
 });
 
 test("the java directory is found from the built package and holds the core modules", () => {
-  assert.ok(existsSync(join(JAVA_ROOT, "blockwright/minecraft/core/Wait.java")), JAVA_ROOT);
+  assert.ok(existsSync(join(JAVA_ROOT, "common/blockwright/minecraft/core/Wait.java")), JAVA_ROOT);
   const core = CORE.spec();
   assert.equal(core.name, "blockwright.minecraft.core");
   assert.ok(Object.keys(core.sources).includes("blockwright/minecraft/core/Reflection.java"));

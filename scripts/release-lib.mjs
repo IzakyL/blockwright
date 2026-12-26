@@ -34,8 +34,14 @@ export function run(command, args = [], options = {}) {
   return execFileSync(command === 'node' ? process.execPath : command, args, { cwd: root, stdio: 'inherit', windowsHide: true, ...options });
 }
 export function gradle(project, args) {
-  const wrapper = ['forge-agent', 'fabric-agent'].includes(project) ? 'neoforge-agent' : project;
-  const modern = project === 'neoforge26-agent' || project === 'fabric-modern-agent';
+  // Platforms on the same Gradle version share one wrapper.
+  const wrapper = {
+    'agent/forge-1.20.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.20.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.21.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.21.11': 'agent/fabric-26.4.1',
+  }[project] ?? project;
+  const modern = ['agent/neoforge-26.1.2', 'agent/fabric-1.21.11', 'agent/fabric-26.4.1'].includes(project);
   const home = modern ? process.env.JAVA25_HOME ?? process.env.JAVA_HOME_25_X64 ?? process.env.JAVA_HOME : process.env.JAVA_HOME;
   const java = home ? join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
   return run(java, ['-Dorg.gradle.appname=gradlew', '-classpath', join(root, wrapper, 'gradle/wrapper/gradle-wrapper.jar'),
@@ -73,7 +79,7 @@ export function nativeSourceHash() {
       else files.push(child);
     }
   };
-  for (const dir of ['crates', 'forge-agent', 'neoforge-agent', 'fabric-agent', 'fabric-modern-agent', 'neoforge26-agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
+  for (const dir of ['crates', 'agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
   for (const file of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.gitattributes', 'scripts/release-lib.mjs', 'scripts/artifact-lib.mjs', 'scripts/build-native.mjs', 'scripts/build-agents.mjs', 'scripts/build-release.mjs', 'scripts/third-party.mjs']) files.push(join(root, file));
   return hashSources(root, files);
 }
@@ -90,7 +96,7 @@ export function checkVersions() {
   }
   for (const [file, pattern] of [
     ['crates/blockwright/Cargo.toml', /^version = "([^"]+)"/m],
-    ['neoforge-agent/gradle.properties', /^mod_version=(.+)$/m],
+    ['agent/agent.properties', /^mod_version=(.+)$/m],
     ['coverage-report/gradle.properties', /^version=(.+)$/m],
   ]) {
     if (readFileSync(join(root, file), 'utf8').match(pattern)?.[1] !== version) throw new Error(`${file}: version must be ${version}`);
