@@ -40,6 +40,22 @@ pub fn gc(scope: &GcScope<'_>, dry_run: bool) -> Result<Option<GcReport>> {
         .flatten()
         .collect();
 
+    // A driver launched from a different cwd has its own registry. Its directory
+    // lock still protects the shared config's instance and the lock file itself.
+    let mut owned = owned;
+    for path in children(scope.instances_dir) {
+        let Some(name) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix('.')?.strip_suffix(".lock"))
+        else {
+            continue;
+        };
+        if path.is_file() && super::lock_file(&path, super::LockMode::TryExclusive)?.is_none() {
+            owned.insert(scope.instances_dir.join(name));
+            owned.insert(path);
+        }
+    }
     let mut doomed = Vec::new();
     for dir in [
         scope.store_dir.join(Cache::DIR),
@@ -161,6 +177,20 @@ mod tests {
             registry_root: layout.tmp.path(),
         };
         gc(&scope, dry_run).unwrap()
+    }
+
+    #[test]
+    fn active_directory_locks_survive_gc_from_a_different_registry() {
+        let layout = layout("foreign-instance-lock");
+        layout.tmp.write("instances/server/options.txt", "");
+        let path = layout.instances.join(".server.lock");
+        let lock = crate::store::lock_file(&path, crate::store::LockMode::TryExclusive)
+            .unwrap()
+            .unwrap();
+        run(&layout, false).unwrap();
+        assert!(path.exists());
+        assert!(layout.instances.join("server/options.txt").exists());
+        drop(lock);
     }
 
     #[test]

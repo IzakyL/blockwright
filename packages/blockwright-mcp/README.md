@@ -7,8 +7,10 @@ npm install @izakyl/blockwright-mcp
 ```
 
 Released baseline: Linux x64, Node >=22.14, ESM. The initial native release targets Ubuntu 24.04
-(glibc 2.39, OpenSSL 3). Game launches need a Java 21 JDK and client graphics libraries.
-Minecraft 1.21.1 / NeoForge 21.1.233 is the supported game pair.
+(glibc 2.39, OpenSSL 3). NeoForge launches need a Java 21 JDK and client graphics libraries.
+Minecraft 1.21.1 / NeoForge 21.1.233 is the default pair. Development builds also
+include a Forge 47.4.10 preview for Minecraft 1.20.1 on JDK 17. Clients
+on Linux run offscreen and need no display server.
 The published client dependency includes the driver and agents; Rust and Gradle
 are not required by package consumers.
 
@@ -27,6 +29,10 @@ npm install @izakyl/blockwright-mcp
 npx blockwright-mcp --help
 npx blockwright-mcp --cwd /absolute/project --config blockwright.toml
 ```
+
+Experimental builds accept `--loader forge --config forge.toml` for a
+Minecraft 1.20.1 configuration with a `[forge]` section. A launch request
+may override the loader. Recorded specs use the loader from that launch.
 
 Configure your MCP host with the project's absolute `node_modules/.bin/blockwright-mcp`
 path as `command` and the options above as `args`. Protocol traffic uses stdio.

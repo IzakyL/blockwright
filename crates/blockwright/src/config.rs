@@ -184,7 +184,17 @@ fn build(
     profile: Option<(String, &Table)>,
     table: Table,
 ) -> Result<LoadedBlockwrightConfig> {
-    let config: BlockwrightConfig = serde_path_to_error::deserialize(Value::Table(table))
+    let forge = table.contains_key("forge");
+    let fabric = table.contains_key("fabric");
+    if [forge, fabric, table.contains_key("neoforge")]
+        .into_iter()
+        .filter(|b| *b)
+        .count()
+        > 1
+    {
+        bail!("choose only one of [forge], [fabric] or [neoforge] for each game configuration");
+    }
+    let mut config: BlockwrightConfig = serde_path_to_error::deserialize(Value::Table(table))
         .map_err(|error| {
             let segments: Vec<String> = error.path().iter().map(ToString::to_string).collect();
             let overlay = profile
@@ -196,8 +206,13 @@ fn build(
             Some((name, _)) => format!("failed to parse {}#{name}", path.display()),
             None => format!("failed to parse {}", path.display()),
         })?;
+    if fabric {
+        config.game.loader = Loader::Fabric;
+    } else if forge {
+        config.game.loader = Loader::Forge;
+    }
     config
-        .neoforge
+        .game
         .client
         .display
         .validate()
@@ -280,7 +295,8 @@ fn table_has_path(table: &Table, segments: &[String]) -> bool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BlockwrightConfig {
-    pub neoforge: NeoForgeConfig,
+    #[serde(rename = "neoforge", alias = "forge", alias = "fabric")]
+    pub game: GameConfig,
     pub mods: BTreeMap<String, ModSpec>,
     pub trace: TraceConfig,
     pub store: StoreConfig,
@@ -454,22 +470,44 @@ impl Default for TraceConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct NeoForgeConfig {
+pub struct GameConfig {
+    #[serde(skip)]
+    pub loader: Loader,
     pub minecraft_version: String,
     pub loader_version: String,
     pub java: JavaConfig,
     pub jvm_args: Vec<String>,
     pub instances_dir: PathBuf,
     pub instance_name: Option<String>,
-    /// The agent mod jar; found under neoforge-agent/build/libs when unset.
+    /// The agent mod jar; found under agent/<platform>/build/libs when unset.
     pub agent_mod: Option<PathBuf>,
     pub server: ServerConfig,
     pub client: ClientConfig,
 }
 
-impl Default for NeoForgeConfig {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Loader {
+    #[default]
+    NeoForge,
+    Forge,
+    Fabric,
+}
+
+impl Loader {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::NeoForge => "neoforge",
+            Self::Forge => "forge",
+            Self::Fabric => "fabric",
+        }
+    }
+}
+
+impl Default for GameConfig {
     fn default() -> Self {
         Self {
+            loader: Loader::NeoForge,
             minecraft_version: "1.21.1".to_string(),
             loader_version: "latest".to_string(),
             java: JavaConfig::default(),
@@ -703,6 +741,29 @@ mod tests {
     }
 
     #[test]
+    fn forge_is_distinct_from_neoforge_and_cannot_be_mixed() {
+        let temp = crate::test_support::TempDir::new("forge_config");
+        let path = temp.path().join("blockwright.toml");
+        fs::write(&path, "[forge]\nminecraft_version = '1.20.1'\nloader_version = '47.4.10'\n[forge.java]\nruntime = 'java17'").unwrap();
+        let loaded = load_config(&path).unwrap();
+        assert_eq!(loaded.config.game.loader, Loader::Forge);
+        assert_eq!(loaded.config.game.java.runtime, "java17");
+        fs::write(
+            &path,
+            "[fabric]\nminecraft_version='1.21.1'\nloader_version='0.20.1'",
+        )
+        .unwrap();
+        assert_eq!(
+            load_config(&path).unwrap().config.game.loader,
+            Loader::Fabric
+        );
+        fs::write(&path, "[forge]\n[fabric]").unwrap();
+        assert!(load_config(&path).is_err());
+        fs::write(&path, "[forge]\n[neoforge]").unwrap();
+        assert!(load_config(&path).is_err());
+    }
+
+    #[test]
     fn render_device_round_trips_through_its_string_form() {
         for (text, device) in [
             ("auto", RenderDevice::Auto),
@@ -800,8 +861,8 @@ target = ["client"]
         assert_eq!(promo.path, path);
         assert_eq!(promo.profile.as_deref(), Some("promo"));
         assert_eq!(promo.refs_label("server"), "promo-server");
-        assert_eq!(promo.config.neoforge.jvm_args, ["-Xmx3G"]);
-        let options = &promo.config.neoforge.client.options;
+        assert_eq!(promo.config.game.jvm_args, ["-Xmx3G"]);
+        let options = &promo.config.game.client.options;
         assert_eq!(
             (options["guiScale"].as_str(), options["fullscreen"].as_str()),
             ("2", "false")

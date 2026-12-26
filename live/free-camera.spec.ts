@@ -1,6 +1,6 @@
 import { createGameTest, expect } from "@izakyl/blockwright-test";
 import { camera, media, player, tick, world } from "@izakyl/blockwright-minecraft";
-import { LIVE_DIR, liveConfig } from "./helpers";
+import { visualGameOptions } from "./helpers";
 
 /**
  * The free camera is the camera the world is drawn from, on every frame: with the player facing one name tag
@@ -8,7 +8,8 @@ import { LIVE_DIR, liveConfig } from "./helpers";
  * (The camera's own state and paths are live/minecraft-client.spec.ts.)
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright-offscreen.toml") });
+const options = visualGameOptions();
+const test = createGameTest(options);
 
 const STAND = { x: 300.5, y: -60, z: 300.5 };
 const EYE_Y = STAND.y + 1.62;

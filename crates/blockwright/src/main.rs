@@ -107,17 +107,18 @@ async fn main() -> Result<()> {
 }
 
 async fn sync_mods(args: ModsSyncArgs) -> Result<()> {
-    let report = blockwright::mods::sync(&load_config_profiles(&args.config)?).await?;
-    for (name, paths) in &report.mods {
-        for path in paths {
-            println!("{name}: {}", path.display());
+    for report in blockwright::mods::sync_targets(&load_config_profiles(&args.config)?).await? {
+        for (name, paths) in &report.mods {
+            for path in paths {
+                println!("{name}: {}", path.display());
+            }
         }
+        println!(
+            "mods: {} synced into {}",
+            report.mods.len(),
+            report.manifest.display()
+        );
     }
-    println!(
-        "mods: {} synced into {}",
-        report.mods.len(),
-        report.manifest.display()
-    );
     Ok(())
 }
 
@@ -147,7 +148,7 @@ fn run_gc_command(args: GcArgs) -> Result<()> {
     let (store_dir, cwd) = (loaded.store_dir(), std::env::current_dir()?);
     let scope = GcScope {
         store_dir: &store_dir,
-        instances_dir: &loaded.resolve_path(&loaded.config.neoforge.instances_dir),
+        instances_dir: &loaded.resolve_path(&loaded.config.game.instances_dir),
         traces_dir: &loaded.resolve_path(&loaded.config.trace.dir),
         registry_root: &cwd,
     };

@@ -14,7 +14,7 @@ rm -rf "$DIST/agents"
 mkdir -p "$DIST"
 cargo build --locked --release --target-dir "$REPO_ROOT/target"
 cp "$REPO_ROOT/target/release/blockwright" "$DIST/blockwright"
-for project in neoforge-agent coverage-report; do
+for project in agent/neoforge-1.21.1 coverage-report; do
   "$REPO_ROOT/$project/gradlew" -p "$REPO_ROOT/$project" --no-daemon clean build
  done
 sh "$SCRIPT_DIR/bundle-agents.sh"

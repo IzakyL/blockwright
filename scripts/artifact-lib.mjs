@@ -93,13 +93,32 @@ export function validateArtifact(directory, expected) {
       if (manifest.runtimeDependencies && canonical(manifest.runtimeDependencies) !== canonical(imports)) throw new Error('Windows runtime dependency inventory mismatch');
     }
   } else {
-    for (const name of agentNames(expected.version)) if (!manifest.files[`agents/${name}`]) throw new Error(`Missing agent: ${name}`);
+    for (const name of agentNames(expected.version, manifest.extraAgents)) if (!manifest.files[`agents/${name}`]) throw new Error(`Missing agent: ${name}`);
     if (!manifest.files['third-party/JAVA.md']) throw new Error('Missing Java third-party notices');
   }
   return manifest;
 }
 
-export const agentNames = version => [`blockwright-neoforge-agent-${version}.jar`, `blockwright-coverage-${version}.jar`].sort();
+// Release builds keep the qualified baseline. Additional targets can be built
+// independently so testing one platform never requires every game's toolchain.
+export const extraAgents = {
+  'fabric-1.20.1': 'agent/fabric-1.20.1',
+  'fabric-1.21.1': 'agent/fabric-1.21.1',
+  'fabric-1.21.11': 'agent/fabric-1.21.11',
+  'fabric-26.4.1': 'agent/fabric-26.4.1',
+  neoforge26: 'agent/neoforge-26.1.2',
+};
+
+export const agentArtifacts = (version, extras = []) => [
+  ['agent/forge-1.20.1', `blockwright-forge-agent-${version}.jar`],
+  ['agent/neoforge-1.21.1', `blockwright-neoforge-agent-${version}.jar`],
+  ['coverage-report', `blockwright-coverage-${version}.jar`],
+  ...extras.map(key => {
+    if (!Object.hasOwn(extraAgents, key)) throw new Error(`Unknown agent: ${key}`);
+    return [extraAgents[key], `blockwright-${key}-agent-${version}.jar`];
+  }),
+];
+export const agentNames = (version, extras) => agentArtifacts(version, extras).map(([, name]) => name).sort();
 
 /** Validate all inputs before copying; a development bundle can deliberately contain one native target. */
 export function assembleBundle({ nativeDirectory, agentsDirectory, dist, version, sourceHash, targetNames = Object.keys(targets), complete = true }) {
@@ -123,7 +142,7 @@ export function assembleBundle({ nativeDirectory, agentsDirectory, dist, version
     }
   }
   for (const [file, digest] of Object.entries(agents.files)) copy(agentsDirectory, file, file, digest);
-  const manifest = { schemaVersion: 2, version, sourceHash, complete,
+  const manifest = { schemaVersion: 2, version, sourceHash, complete, extraAgents: agents.extraAgents,
     targets: Object.fromEntries(targetNames.map(target => [target, { rustTarget: targets[target].rustTarget, executable: `native/${target}/${targets[target].executable}` }])), files };
   validateBundle(manifest, dist, { version, sourceHash, requireComplete: complete });
   writeFileSync(join(dist, 'bundle-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -144,8 +163,8 @@ export function validateBundle(manifest, dist, { version, sourceHash, requireCom
     assertNativeBinary(join(dist, item.executable), target);
     if (target === 'win32-x64') assertStaticWindowsRuntime(join(dist, item.executable));
   }
-  if (canonical(readdirSync(join(dist, 'agents'))) !== canonical(agentNames(version))) throw new Error('Missing or unexpected bundled JARs');
-  for (const name of agentNames(version)) if (!manifest.files?.[`agents/${name}`]) throw new Error(`Missing bundled JAR hash: ${name}`);
+  if (canonical(readdirSync(join(dist, 'agents'))) !== canonical(agentNames(version, manifest.extraAgents))) throw new Error('Missing or unexpected bundled JARs');
+  for (const name of agentNames(version, manifest.extraAgents)) if (!manifest.files?.[`agents/${name}`]) throw new Error(`Missing bundled JAR hash: ${name}`);
   if (!manifest.files?.['third-party/JAVA.md']) throw new Error('Missing Java third-party notices');
   const actual = ['native', 'agents', 'third-party'].flatMap(dir => walk(join(dist, dir)).map(path => slashPath(relative(dist, path))));
   verifyFiles(dist, manifest.files, actual);

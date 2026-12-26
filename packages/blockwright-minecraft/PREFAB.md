@@ -2,9 +2,9 @@
 
 This package is the Minecraft prefab: Java modules it ships into the game, task templates
 that call them, typed TS wrappers, and the policies (sync, waiting) that turn the neutral task runtime
-(`neoforge-agent/API.md`) into Minecraft semantics. Read that document first.
+(`agent/API.md`) into Minecraft semantics. Read that document first.
 
-The core (`src/core/`, `java/blockwright/minecraft/core/`) is shared: everything two areas need lives there,
+The core (`src/core/`, `java/<layer>/blockwright/minecraft/core/`) is shared: everything two areas need lives there,
 once. The areas build on it, each in its own directories.
 
 ## Layout
@@ -68,7 +68,7 @@ export const clientTask = moduleTasks(CLIENT);
   the connection's ledger sends those again when next ensured (answered `cached`, or a real load that repairs one
   the agent marked unusable). `mc.server.ensure(MOD)` loads eagerly.
 - Gradle compile-checks every file under `packages/*/java/**` against the game plus `dev.blockwright.api`:
-  `cd neoforge-agent && gradle compileModulesJava` (part of `gradle build`). Run it before any live test.
+  `compileModulesJava` in each platform build under `agent/` (part of `check` and `build`). Run it before any live test.
   All prefab Java compiles as **one** source set: packages must be unique, and default-package `Task`
   classes must never live under `java/`.
 - Java 21; `dev.blockwright.api` and `blockwright.minecraft.core.*` are what you build on. Module statics
@@ -251,7 +251,7 @@ each answering `{ok}` or `{error}`, and `reflect.release` frees handles.
   Use `FakeInstance` from `../core/fake-instance.test.js` (records ensured modules and tasks, answers runs
   from a function) with `minecraft.server(fake, { sync: new SyncLedger() })`. Test through the public API
   (`../index.js`, `../internal.js`): argument shaping, parsing, error mapping — not Java.
-- Java: `./neoforge-agent/gradlew -p neoforge-agent compileModulesJava`.
+- Java: `./agent/neoforge-1.21.1/gradlew -p agent/neoforge-1.21.1 compileModulesJava`.
 - Live: one spec per area (table above), modelled on `live/minecraft-core.spec.ts`: one `launchGame` in
   `beforeAll` with the offscreen config, serial tests, distinct instance names
   (`mc-world-s`/`-c`, …) and traces under `test-results/`. Build first: `npm run build -w @izakyl/blockwright-client`
@@ -262,3 +262,19 @@ each answering `{ok}` or `{error}`, and `reflect.release` frees handles.
   time, but a pair takes ~4 GB of RAM.
 - Live UI: `live/minecraft-ui.spec.ts` drives `src/ui/` (the vanilla adapter) through `@izakyl/blockwright-ui`.
 
+
+## Platform layers
+
+The built-in modules share their Java through layers under `java/`: `common`, `minecraft/<version>`,
+`loader/<loader>` and `<platform>`. `java/layers.json` lists each platform's layers, most general first.
+`minecraft/legacy` serves 1.20.1 and 1.21.1, `minecraft/modern` serves 1.21.11 and 26.x.
+Put a file in the most general layer where it compiles. Isolate version-specific calls in small classes
+with the same package and name in every variant, and keep `common` compatible with Java 17.
+
+A file that replaces one from a more general layer must be listed under `overrides` for its layer.
+Every platform's Gradle build fails on an undeclared or stale entry, and `compileModulesJava` checks
+the resulting sources against that platform's game.
+
+The client supplies the loader on each instance, so one test process can load both variants.
+Modules with their own `root` always read from that directory. Item snapshots on Forge report
+the item's NBT text in the optional `components` field.

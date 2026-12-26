@@ -15,7 +15,8 @@ npm run build:native
 
 Each machine produces `release/native/<platform>/` with an executable, license
 inventory and hashed manifest. Build the shared Java artifacts once on the
-canonical Linux builder:
+canonical Linux builder with JDK 17 available to Gradle for the Forge agent.
+Run Gradle itself on JDK 21.
 
 ```sh
 npm run build:agents

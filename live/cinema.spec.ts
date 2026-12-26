@@ -3,7 +3,7 @@ import { defineTask, javaTask, tick, world, type MinecraftClient, type Minecraft
 import { cameraPath, orbit, timelapse } from "@izakyl/blockwright-cinema";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { LIVE_DIR, liveConfig } from "./helpers";
+import { LIVE_DIR, visualGameOptions } from "./helpers";
 
 /**
  * A frame-stepped timelapse in a real game: the client sees every entity where the server put it when a frame
@@ -11,10 +11,11 @@ import { LIVE_DIR, liveConfig } from "./helpers";
  * their ticks, and every camera writes its frames and an MP4 from the same world ticks.
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright-offscreen.toml") });
+const options = visualGameOptions();
+const test = createGameTest(options);
 test.describe.configure({ mode: "serial" });
 
-const OUT = path.join(LIVE_DIR, "test-results", "cinema");
+const OUT = path.join(LIVE_DIR, "test-results", options.loader === "forge" ? "forge-cinema" : "cinema");
 const CENTER = { x: 400.5, y: -60, z: 400.5 };
 const TAG = "blockwright-cinema";
 

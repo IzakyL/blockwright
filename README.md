@@ -5,7 +5,8 @@ Use TypeScript to control the world, inspect UI, capture evidence, and run Java
 snippets inside the game. Playwright fixtures provide repeatable tests; the MCP
 server exposes the same workflow to compatible assistants.
 
-**Initial support: Linux x64, Minecraft 1.21.1, NeoForge 21.1.233, Java 21.**
+The published baseline is **Linux x64, Minecraft 1.21.1, NeoForge 21.1.233 and JDK 21**.
+Development builds also include a [Forge 1.20.1 preview](#forge-1201-preview) for JDK 17.
 The npm packages are ESM. The native release baseline is Ubuntu 24.04 (glibc 2.39,
 OpenSSL 3); other distributions, musl/Alpine, ARM, macOS and Windows are not in the
 supported release matrix. See [environment setup](docs/environment.md).
@@ -24,6 +25,20 @@ published release support matrix yet.
 | `@izakyl/blockwright-test` | Playwright fixtures and failure evidence |
 | `@izakyl/blockwright-mcp` | MCP stdio server and `blockwright-mcp` command |
 | `@izakyl/blockwright-cinema` | Camera paths, time curves and frame-stepped timelapse capture |
+
+## Development targets
+
+[Build the extra agents](CONTRIBUTING.md#versioned-development-agents) to test Fabric
+1.20.1, 1.21.1, 1.21.11 and 26.4.1 or NeoForge 26.1.2. Select the loader in
+the SDK or MCP and the Minecraft version in the matching configuration section.
+See the [Fabric profiles](live/blockwright-fabric.toml) and [NeoForge profiles](live/blockwright.toml).
+Use JDK 17 for 1.20.1, JDK 21 for 1.21.x and JDK 25 for 26.x.
+The 26.4.1 client needs Vulkan. Use separate worlds for each version.
+
+The development SDK exposes `screen.waitForResourceReload(client)` to wait for
+pending resource work and the loading overlay to clear. It checks each rendered
+frame and returns when the client has no queued reload or loading overlay.
+It does not trigger a reload. The default timeout is 180 seconds.
 
 ## Quick start
 
@@ -77,6 +92,38 @@ and closes both afterwards. Ticks start frozen for deterministic tests; use
 `tick` operations when the game needs to advance. A complete configuration is in
 [examples/playwright](examples/playwright/README.md).
 
+## Forge 1.20.1 preview
+
+Development builds also support Forge 47.4.10 on Linux x64. Install a JDK 17
+and use a separate configuration file. Start with the quick start above, replace
+every `neoforge` table name with `forge`, and set `minecraft_version = "1.20.1"`
+and `loader_version = "47.4.10"`. Set `[forge.java] runtime` to the JDK 17
+executable if it is outside PATH. Clients run offscreen and need no display server.
+
+```ts
+const test = createGameTest({ loader: "forge", config: "forge.toml" });
+```
+
+The same options work with `launchPair` and `driver.launch("server", options)`.
+For MCP pass `--loader forge --config forge.toml`. Existing configurations
+default to NeoForge. Use Minecraft 1.20.1 Mojang names in Java tasks, modules and
+`reflect` queries. The driver derives the runtime mappings from the local Forge
+installation. For Java reflection in a custom task, use
+[`MemberNames`](agent/API.md#reflection) to translate member names.
+
+The preview includes world queries and commands, frozen steps and sprints,
+client synchronization, inventory input and screenshots. Freezing keeps players
+and the server loop running, including independent Forge tick listeners.
+You can position a free camera, inspect HUD and world draw calls, record the
+client's audio mix and capture video or frame-stepped timelapses. Install FFmpeg
+for encoding.
+
+When testing both loaders in one checkout, use separate configuration files
+and select the corresponding jars in each. The `mods sync` command writes
+`.blockwright/forge/mods.json` for Forge and `.blockwright/mods.json` for NeoForge.
+Both targets share the content cache. See [live checks](CONTRIBUTING.md#forge-live-checks)
+for the suites that run on Forge.
+
 ## MCP
 
 Install `@izakyl/blockwright-mcp` in your project and configure your MCP host:
@@ -112,7 +159,7 @@ account's permissions; use trusted configurations and modules.
 ## Development and releases
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [release instructions](docs/releasing.md),
-the [Java API](neoforge-agent/API.md), and the [Minecraft prefab guide](packages/blockwright-minecraft/PREFAB.md).
+the [Java API](agent/API.md), and the [Minecraft prefab guide](packages/blockwright-minecraft/PREFAB.md).
 This is a pre-1.0 API; changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 Blockwright is MIT licensed. Included dependencies retain their own licenses;

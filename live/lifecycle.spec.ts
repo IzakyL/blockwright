@@ -76,7 +76,7 @@ test("a second launch into a running instance directory is refused; a game that 
         trace: "test-results/live-busy-intruder.ndjson",
         instance: "live-busy-s",
       }),
-    ).rejects.toThrow(/still running/);
+    ).rejects.toThrow(/still running|another launch is already using/);
     expect(await server.run<number>(TICK).result(), "the refused launch must not have touched the running server").toBeGreaterThan(0);
 
     // The game dies under a live run: the run fails with the instance's exit, not a bare connection error.

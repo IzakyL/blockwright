@@ -1,7 +1,12 @@
+export type GameLoader = "forge" | "neoforge" | "fabric";
 export type InstanceRole = "server" | "client";
 
 export interface InstanceLaunchOptions {
+  /** Must match the config section. Defaults to NeoForge. */
+  loader?: GameLoader;
   config?: string;
+  /** For a client joining a server on this driver. Omit to keep automatic discovery. */
+  serverId?: string;
   instance?: string;
   /** Trace file path; the driver picks one under the instance dir when omitted. */
   trace?: string;
@@ -14,9 +19,10 @@ export interface InstanceLaunchOptions {
   keepInstanceDir?: boolean;
 }
 
-/** What the driver's `neoforge.launch` answers. */
+/** What the driver's launch RPC answers. */
 export interface InstanceLaunchResult {
   instanceId: string;
+  minecraftVersion?: string;
   role: InstanceRole;
   tracePath: string;
   instanceDir: string;

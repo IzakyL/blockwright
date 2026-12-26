@@ -2,7 +2,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const driverMethods = new Set(['ping', 'neoforge.launch', 'lifecycle.close', 'game.connect']);
+const driverMethods = new Set(['ping', 'neoforge.launch', 'forge.launch', 'fabric.launch', 'lifecycle.close', 'game.connect']);
 
 /**
  * A whole mock driver in `dir`, speaking the driver's stdio JSON-RPC: every request is logged to
@@ -14,6 +14,8 @@ const driverMethods = new Set(['ping', 'neoforge.launch', 'lifecycle.close', 'ga
 export async function serveMockDriver({ dir, traceLines, game, handle = () => undefined }) {
   let launched = 0;
   const builtIn = {
+    'fabric.launch': params => ({ ...builtIn['neoforge.launch'](params), minecraftVersion: '1.21.11' }),
+    'forge.launch': params => builtIn['neoforge.launch'](params),
     'neoforge.launch': params => {
       const role = params.role ?? 'server';
       const instanceId = params.instance ?? `${role}-${++launched}`;

@@ -36,7 +36,7 @@ export interface GameChannelOptions {
   backstopMarginMs?: number;
 }
 
-/** The agent's deadline for a task that sets no `timeoutMs` (neoforge-agent/API.md). */
+/** The agent's deadline for a task that sets no `timeoutMs` (agent/API.md). */
 export const DEFAULT_TASK_TIMEOUT_MS = 15_000;
 
 /** Default slack on top of a task's own deadline before the client gives up on the agent ending it. */
@@ -66,7 +66,7 @@ interface BinaryFrame {
 }
 
 /**
- * One game-channel connection to an agent (neoforge-agent/API.md, "Wire protocol"): concurrent runs
+ * One game-channel connection to an agent (agent/API.md, "Wire protocol"): concurrent runs
  * keyed by their request id, and request/reply for `cancel`, `load`, `unload` and `status`. Frames are
  * parsed from raw bytes, so a binary payload may arrive split across any number of TCP chunks.
  */

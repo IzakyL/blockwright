@@ -1,0 +1,57 @@
+// The NeoForge builds differ only in their gradle.properties.
+apply from: "$rootDir/../agent.gradle"
+
+base {
+    archivesName = project.archives_base_name
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(project.java_release.toInteger())
+    }
+    withSourcesJar()
+}
+
+sourceSets.test.java.srcDir "$rootDir/../common/test"
+
+neoForge {
+    version = project.neoforge_version
+
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+        }
+    }
+
+    mods {
+        blockwright {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    compileOnly "com.google.code.gson:gson:2.10.1"
+    testImplementation "com.google.code.gson:gson:2.10.1"
+    testImplementation platform("org.junit:junit-bom:5.10.2")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = project.java_release.toInteger()
+}
+
+processResources {
+    def values = [
+        "version": project.version,
+        "neoforge_version_range": project.neoforge_version_range,
+        "minecraft_version_range": project.minecraft_version_range,
+        "java_release": project.java_release,
+    ]
+    inputs.properties values
+    filesMatching("META-INF/neoforge.mods.toml") { expand(values) }
+}

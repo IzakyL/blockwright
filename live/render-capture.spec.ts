@@ -1,6 +1,6 @@
 import { createGameTest, expect } from "@izakyl/blockwright-test";
 import { CLIENT, input, media, type MinecraftClient, player, reflect, screen, tick, world } from "@izakyl/blockwright-minecraft";
-import { LIVE_DIR, liveConfig } from "./helpers";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The client's HUD text and draw calls, read out of a real client in detail: action bar and title timers, HUD
@@ -10,7 +10,8 @@ import { LIVE_DIR, liveConfig } from "./helpers";
  * live/minecraft-media.spec.ts; recording is there and in live/offscreen.spec.ts.)
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright-offscreen.toml") });
+const options = visualGameOptions();
+const test = createGameTest(options);
 
 const FLOOR_Y = -60;
 const GLFW_KEY_F1 = 290;
@@ -143,7 +144,12 @@ test("Blockwright reads the client's HUD text and draw calls out of a real clien
     // ---- world: the targeted block's outline ----
     const target = { x: 200, y: FLOOR_Y + 1, z: 200 };
     // Every world spot below is in these chunks.
-    await world.command(server, ["forceload add 195 195 225 225", `setblock ${target.x} ${target.y} ${target.z} minecraft:stone`]);
+    await world.command(server, [
+      "forceload add 195 195 225 225",
+      // Flat presets can have different ground heights. Keep the camera level with the sign and frame.
+      `fill 209 ${FLOOR_Y - 1} 209 214 ${FLOOR_Y - 1} 211 minecraft:stone`,
+      `setblock ${target.x} ${target.y} ${target.z} minecraft:stone`,
+    ]);
     await player.aim(server, target);
     const aimed = await input.cursor(client);
     report.world_hit = aimed.hitResult;
@@ -185,7 +191,7 @@ test("Blockwright reads the client's HUD text and draw calls out of a real clien
       `setblock ${signPos.x} ${signPos.y} ${signPos.z} minecraft:oak_sign[rotation=4]` +
         `{front_text:{messages:['{"text":"${signLine}"}','{"text":""}','{"text":""}','{"text":""}']}}`,
       `setblock ${framePos.x + 1} ${framePos.y} ${framePos.z} minecraft:stone`,
-      `summon minecraft:item_frame ${framePos.x} ${framePos.y} ${framePos.z} {Facing:4b,Fixed:1b,Invulnerable:1b,Item:{id:"minecraft:diamond",count:1}}`,
+      `summon minecraft:item_frame ${framePos.x} ${framePos.y} ${framePos.z} {Facing:4b,Fixed:1b,Invulnerable:1b,Item:{id:"minecraft:diamond",${!!options.loader && liveTarget().version === "1.20.1" ? "Count:1b" : "count:1"}}}`,
       `tp @a 210.5 ${FLOOR_Y} 210.5 -90 0`,
     ]);
     await tick.sprint(server, 20);

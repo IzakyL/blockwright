@@ -1,4 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
+import type { GameLoader } from "./types-launch.js";
+import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,19 +31,32 @@ export function resolveBundledBinaryPath(directory: string, platform = process.p
   return existsSync(legacy) ? legacy : undefined;
 }
 
-export function resolveBundledAgent(engine: "neoforge"): string | undefined {
+export function resolveBundledAgent(engine: GameLoader): string | undefined {
   const agentsDir = join(dirname(fileURLToPath(import.meta.url)), "agents");
   if (!existsSync(agentsDir)) return undefined;
-  const prefix = `blockwright-${engine}-agent`;
-  const jar = readdirSync(agentsDir)
-    .filter(
-      (name) =>
-        name.startsWith(prefix) &&
-        name.endsWith(".jar") &&
-        !name.endsWith("-sources.jar") &&
-        !name.endsWith("-dev.jar"),
-    )
-    .sort()
-    .at(-1);
-  return jar ? join(agentsDir, jar) : undefined;
+  const { version } = createRequire(import.meta.url)("../package.json");
+  const jar = join(agentsDir, `blockwright-${engine}-agent-${version}.jar`);
+  return existsSync(jar) ? jar : undefined;
+}
+
+/** The driver resolves the requested Minecraft version from the selected config profile. */
+export function resolveBundledAgents(loader: GameLoader, directory = join(dirname(fileURLToPath(import.meta.url)), "agents")): Record<string, string> | undefined {
+  if (!existsSync(directory)) return undefined;
+  const { version } = createRequire(import.meta.url)("../package.json");
+  const jars: Record<string, string> = {};
+  const candidates = {
+    forge: { "1.20.1": "forge" },
+    neoforge: { "1.21.1": "neoforge", "26.1.2": "neoforge26" },
+    fabric: {
+      "1.20.1": "fabric-1.20.1",
+      "1.21.1": "fabric-1.21.1",
+      "1.21.11": "fabric-1.21.11",
+      "26.4.1": "fabric-26.4.1",
+    },
+  };
+  for (const [minecraft, target] of Object.entries(candidates[loader])) {
+    const jar = join(directory, `blockwright-${target}-agent-${version}.jar`);
+    if (existsSync(jar)) jars[minecraft] = jar;
+  }
+  return Object.keys(jars).length ? jars : undefined;
 }

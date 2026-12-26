@@ -1,9 +1,9 @@
 import { createGameTest, expect } from "@izakyl/blockwright-test";
-import { input, media, screen, tick, world } from "@izakyl/blockwright-minecraft";
+import { defineTask, input, javaTask, media, screen, tick, world } from "@izakyl/blockwright-minecraft";
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { LIVE_DIR, liveConfig } from "./helpers";
+import { LIVE_DIR, visualGameOptions } from "./helpers";
 
 /**
  * What the client's sound engine played, read field by field (a UI click and a positioned note), an audio
@@ -11,14 +11,15 @@ import { LIVE_DIR, liveConfig } from "./helpers";
  * audio track carries that mix. (Capture, waits and muxing as such are live/minecraft-media.spec.ts.)
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright.toml") });
+const options = visualGameOptions("blockwright.toml");
+const test = createGameTest(options);
 
 const NOTE_EVENT = "minecraft:block.note_block.harp";
 const NOTE_SAMPLE = "minecraft:note/harp2";
 const NOTE_SUBTITLE = "Note Block plays";
 const NOTE_POSITION = { x: 100.5, y: -60, z: 100.5 };
 const PLAY_NOTE = `playsound ${NOTE_EVENT} master @a ${NOTE_POSITION.x} ${NOTE_POSITION.y} ${NOTE_POSITION.z} 1 1`;
-const OUT = path.join(LIVE_DIR, "test-results", "sound");
+const OUT = path.join(LIVE_DIR, "test-results", options.loader === "forge" ? "forge-sound" : "sound");
 
 test("the sounds a real client played read back with their sample, source, volume and attenuation", async ({ server, client }, testInfo) => {
   test.setTimeout(900_000);
@@ -132,6 +133,23 @@ test("an audio recording of the client's mix is silent until a note plays, then 
     await world.command(server, "time set noon");
     await world.command(server, `tp @a ${NOTE_POSITION.x} ${NOTE_POSITION.y} ${NOTE_POSITION.z}`);
     await tick.sprint(server, 5);
+
+    // Keep the master channel used by PLAY_NOTE and mute incidental mob, weather and music sounds.
+    await client.run(defineTask<void, void>({
+      name: "sound.isolateMaster",
+      requiresOutput: false,
+      side: "client",
+      source: javaTask({ imports: ["net.minecraft.client.Minecraft", "net.minecraft.client.tutorial.TutorialSteps", "net.minecraft.sounds.SoundSource"], body: `
+var mc = (Minecraft) ctx.client();
+// A tutorial toast plays a master-channel sound when it disappears, even after stop().
+mc.getTutorial().setStep(TutorialSteps.NONE);
+mc.getToasts().clear();
+for (SoundSource source : SoundSource.values()) {
+    if (source != SoundSource.MASTER) mc.options.getSoundSourceOptionInstance(source).set(0.0);
+}
+mc.getSoundManager().stop();
+return null;` }),
+    }));
 
     // Nothing plays: the mix is rendered all the same, in real time, and it is silence.
     const silent = await media.recordAudio(client, { path: quiet });

@@ -1,0 +1,15 @@
+buildscript {
+    repositories {
+        maven { url = "https://maven.fabricmc.net/" }
+        mavenCentral()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:1.20.2"
+    }
+}
+apply plugin: "java-library"
+apply plugin: "net.fabricmc.fabric-loom-remap"
+
+ext.fabricApiVersion = "0.141.7+1.21.11"
+ext.javaRelease = 21
+apply from: "../loader/fabric-modern/fabric.gradle"

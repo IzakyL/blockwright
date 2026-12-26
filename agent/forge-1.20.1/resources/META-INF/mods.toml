@@ -1,0 +1,26 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "blockwright"
+version = "${version}"
+displayName = "Blockwright Forge Agent"
+authors = "Blockwright"
+description = '''
+In-process automation for Blockwright Forge instances.
+'''
+
+[[dependencies.blockwright]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.4.10,48)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.blockwright]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1]"
+ordering = "NONE"
+side = "BOTH"

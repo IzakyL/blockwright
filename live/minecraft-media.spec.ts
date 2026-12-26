@@ -3,7 +3,7 @@ import { defineTask, type Game, javaTask, launchGame, media, type Vec3 } from "@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { LIVE_DIR, liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The media area in a real game, on an offscreen pair: screenshots (raw frame → PNG in TS, optionally from a
@@ -11,8 +11,12 @@ import { fileURLToPath } from "node:url";
  * HUD and world draw capture, and sound capture with in-game waits.
  */
 
-const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(LIVE_DIR, "test-results", "minecraft-media");
+const options = visualGameOptions("blockwright.toml");
+const legacy = !!options.loader && liveTarget().version === "1.20.1";
+const splitHud = liveTarget().version === "26.4.1";
+const modern = liveTarget().version === "1.21.11" || liveTarget().version.startsWith("26.");
+const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-media" : legacy ? "forge-mc-media" : "mc-media";
+const OUT = path.join(LIVE_DIR, "test-results", process.env.BW_PLATFORM ?? "", legacy ? "forge-minecraft-media" : "minecraft-media");
 const PLING = "minecraft:block.note_block.pling";
 
 test.describe.configure({ mode: "serial" });
@@ -36,8 +40,9 @@ Minecraft mc = (Minecraft) ctx.client();
 var eye = mc.player.getEyePosition();
 return Values.obj("window", List.of(mc.getWindow().getWidth(), mc.getWindow().getHeight()),
     "eye", Values.obj("x", eye.x, "y", eye.y, "z", eye.z), "pitch", mc.player.getXRot(),
-    "hideGui", mc.options.hideGui, "screen", String.valueOf(mc.screen),
-    "debug", mc.getDebugOverlay().showDebugScreen());`,
+    "hideGui", ${splitHud ? "mc.gui.hud.isHidden()" : "mc.options.hideGui"},
+    "screen", String.valueOf(${splitHud ? "mc.gui.screen()" : "mc.screen"}),
+    "debug", ${legacy ? "mc.options.renderDebug" : "mc.getDebugOverlay().showDebugScreen()"});`,
   }),
 });
 
@@ -50,28 +55,34 @@ const CLIENT_SETUP = defineTask<{ debug: boolean; pitch: number }, boolean>({
     body: `
 Minecraft mc = (Minecraft) ctx.client();
 Args args = Args.of(ctx);
-if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.getDebugOverlay().toggleOverlay();
+${legacy
+  ? 'mc.options.renderDebug = args.flag("debug", false);'
+  : modern
+    ? 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.debugEntries.toggleDebugOverlay();'
+    : 'if (mc.getDebugOverlay().showDebugScreen() != args.flag("debug", false)) mc.getDebugOverlay().toggleOverlay();'}
 mc.player.setXRot((float) args.number("pitch"));
 return true;`,
   }),
 });
 
-/** Draws one filled box (alpha 0.16, which 8 bits cannot hold) through the hooked LevelRenderer call. */
+/** Recent releases draw packed ARGB gizmos. Older renderers receive separate float channels. */
 const FILLED_BOX = defineTask<void, boolean>({
   name: "test.filledBox",
   side: "client",
-  source: javaTask({
+  source: modern ? javaTask({
+    imports: ["net.minecraft.gizmos.CuboidGizmo", "net.minecraft.gizmos.GizmoStyle",
+      "net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives", "net.minecraft.world.phys.AABB"],
+    body: `
+var cube = new CuboidGizmo(new AABB(0, 0, 0, 1, 1, 1), GizmoStyle.fill(0xcc336699), false);
+cube.emit(new DrawableGizmoPrimitives(), 1.0f);
+return true;`,
+  }) : javaTask({
     imports: ["com.mojang.blaze3d.vertex.PoseStack", "com.mojang.blaze3d.vertex.VertexConsumer",
       "net.minecraft.client.renderer.LevelRenderer"],
     body: `
-VertexConsumer sink = new VertexConsumer() {
-  public VertexConsumer addVertex(float x, float y, float z) { return this; }
-  public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
-  public VertexConsumer setUv(float u, float v) { return this; }
-  public VertexConsumer setUv1(int u, int v) { return this; }
-  public VertexConsumer setUv2(int u, int v) { return this; }
-  public VertexConsumer setNormal(float x, float y, float z) { return this; }
-};
+// Discard vertices across both versions of the fluent VertexConsumer interface.
+VertexConsumer sink = (VertexConsumer) java.lang.reflect.Proxy.newProxyInstance(
+    VertexConsumer.class.getClassLoader(), new Class<?>[]{VertexConsumer.class}, (proxy, method, args) -> proxy);
 LevelRenderer.addChainedFilledBoxVertices(new PoseStack(), sink, 0f, 0f, 0f, 1f, 1f, 1f, 0.1f, 0.2f, 0.3f, 0.16f);
 return true;`,
   }),
@@ -101,10 +112,9 @@ test.describe("minecraft media on an offscreen pair", () => {
   test.beforeAll(async () => {
     test.setTimeout(900_000);
     mc = await launchGame({
-      cwd: LIVE_DIR,
-      config: path.join(LIVE_DIR, "blockwright.toml"),
-      server: { trace: "test-results/mc-media-server.ndjson", instance: "mc-media-s" },
-      client: { trace: "test-results/mc-media-client.ndjson", instance: "mc-media-c" },
+      ...options,
+      server: { ...options.server, trace: `test-results/${prefix}-server.ndjson`, instance: `${prefix}-s` },
+      client: { ...options.client, trace: `test-results/${prefix}-client.ndjson`, instance: `${prefix}-c` },
     });
   });
 
@@ -188,7 +198,7 @@ test.describe("minecraft media on an offscreen pair", () => {
       expect(captured.frameCount).toBeGreaterThan(0);
       expect(captured.frameCount).toBeLessThanOrEqual(4);
       const texts = media.drawEntries(captured, "text");
-      const title = texts.find((entry) => /Minecraft 1\.21\.1/.test(entry.text));
+      const title = texts.find((entry) => entry.text.includes("Minecraft " + (options.loader ? liveTarget().version : "1.21.1")));
       expect(title, "the F3 title line").toBeTruthy();
       expect(title!.width).toBeGreaterThan(0);
       expect(media.drawEntries(captured, "rect").length).toBeGreaterThan(0);
@@ -205,13 +215,16 @@ test.describe("minecraft media on an offscreen pair", () => {
       expect(box.color).toEqual({ r: 0, g: 0, b: 0, a: 0.4 });
       expect(world.batches.length).toBeGreaterThan(0);
 
-      // A filled box's float channels arrive as passed (0.16 has no 8-bit equivalent).
-      const filled = await media.startDraws(mc.client, { channel: "world", maxFrames: 4 });
+      // Modern colours are packed, while the float path also tests a non-8-bit alpha.
+      // Keep the one-shot submission while the settle and stop requests cross the driver.
+      const filled = await media.startDraws(mc.client, { channel: "world", maxFrames: 32 });
       await mc.client.run(FILLED_BOX);
       await mc.client.settle({ frames: 2, barrier: false, requireNoScreen: false });
       const drawn = media.drawEntries(await filled.stop(), "filledBox");
       expect(drawn.length, "the filled box drawn by the task").toBeGreaterThan(0);
-      expect(drawn[0]!.color).toEqual({ r: 0.1, g: 0.2, b: 0.3, a: 0.16 });
+      expect(drawn[0]!.color).toEqual(modern
+        ? { r: 0.2, g: 0.4, b: 0.6, a: 0.8 }
+        : { r: 0.1, g: 0.2, b: 0.3, a: 0.16 });
     } finally {
       await mc.client.run(CLIENT_SETUP, { debug: false, pitch: view.pitch });
     }

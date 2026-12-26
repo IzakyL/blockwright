@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BlockwrightDriver, type DriverOptions } from "./driver.js";
 import { traceLogOf, type BlockwrightInstance } from "./instance.js";
 import { closeQuietly } from "./lifecycle.js";
@@ -22,8 +23,10 @@ export interface LaunchPairOptions extends DriverOptions {
   driver?: BlockwrightDriver;
   /** Config for both instances unless their own options name one. */
   config?: string;
-  server?: InstanceLaunchOptions;
-  client?: InstanceLaunchOptions;
+  /** Loader for both instances. Defaults to NeoForge. */
+  loader?: InstanceLaunchOptions["loader"];
+  server?: Omit<InstanceLaunchOptions, "serverId">;
+  client?: Omit<InstanceLaunchOptions, "serverId">;
   /** How long each instance may take to become ready; default 240000 for the server, 300000 for the client. */
   readyTimeoutMs?: { server?: number; client?: number };
   /**
@@ -128,16 +131,30 @@ async function launchOnce(
   attempt: number,
   crashed: Map<number, boolean>,
 ): Promise<{ server: BlockwrightInstance; client: BlockwrightInstance }> {
-  const serverOptions: InstanceLaunchOptions = { ...options.server, config: options.server?.config ?? options.config };
-  const clientOptions: InstanceLaunchOptions = { ...options.client, config: options.client?.config ?? options.config };
+  const loader = options.loader ?? options.server?.loader ?? options.client?.loader ?? "neoforge";
+  if ([options.client?.loader, options.server?.loader].some((value) => value && value !== loader)) {
+    throw new Error("The server and client must use the same loader");
+  }
+  const serverOptions: InstanceLaunchOptions = { ...options.server, loader, config: options.server?.config ?? options.config };
+  const clientOptions: InstanceLaunchOptions = { ...options.client, loader, config: options.client?.config ?? options.config };
+  // Independent pairs on a shared driver need distinct scratch directories. Leave
+  // explicit names and seeds alone so callers can still prepare or reuse a world.
+  if (options.driver) {
+    const id = randomUUID();
+    for (const [role, launch] of [["server", serverOptions], ["client", clientOptions]] as const) {
+      if (!launch.instance && !launch.reuseInstanceDir && !launch.keepInstanceDir) {
+        launch.instance = `${loader}-${role}-${id}`;
+      }
+    }
+  }
   const serverTimeout = options.readyTimeoutMs?.server ?? DEFAULT_SERVER_READY_TIMEOUT_MS;
   const clientTimeout = options.readyTimeoutMs?.client ?? DEFAULT_CLIENT_READY_TIMEOUT_MS;
 
   let server: BlockwrightInstance | undefined;
   let client: BlockwrightInstance | undefined;
   try {
-    server = await driver.launchNeoForge("server", serverOptions);
-    client = await driver.launchNeoForge("client", clientOptions);
+    server = await driver.launch("server", serverOptions);
+    client = await driver.launch("client", { ...clientOptions, serverId: server.instanceId });
     const results = await Promise.allSettled([
       server.waitForReady({ timeoutMs: serverTimeout }),
       client.waitForReady({ timeoutMs: clientTimeout }),

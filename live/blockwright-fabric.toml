@@ -1,0 +1,46 @@
+[fabric]
+minecraft_version = "1.21.1"
+loader_version = "0.20.1"
+jvm_args = ["-Xmx2G"]
+
+[fabric.java]
+runtime = "java"
+
+[fabric.server]
+eula = true
+world = "flat"
+properties = { "online-mode" = "false", "level-seed" = "blockwright-live", "allow-flight" = "true" }
+
+[fabric.client]
+connect = "127.0.0.1:25565"
+options = { guiScale = "1", fullscreen = "false" }
+
+[profile.fabric1201.fabric]
+minecraft_version = "1.20.1"
+
+[profile.fabric12111.fabric]
+minecraft_version = "1.21.11"
+
+[profile.fabric2641.fabric]
+minecraft_version = "26.4.1"
+
+[profile.software.fabric.client.display]
+device = "software"
+
+[profile.fabric1201-software.fabric]
+minecraft_version = "1.20.1"
+
+[profile.fabric1201-software.fabric.client.display]
+device = "software"
+
+[profile.fabric12111-software.fabric]
+minecraft_version = "1.21.11"
+
+[profile.fabric12111-software.fabric.client.display]
+device = "software"
+
+[profile.fabric2641-software.fabric]
+minecraft_version = "26.4.1"
+
+[profile.fabric2641-software.fabric.client.display]
+device = "software"

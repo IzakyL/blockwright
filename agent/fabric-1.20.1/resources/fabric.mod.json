@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "blockwright",
+  "version": "${version}",
+  "name": "Blockwright Fabric Agent",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.blockwright.agent.BlockwrightMod"]
+  },
+  "accessWidener": "blockwright.accesswidener",
+  "mixins": [
+    "blockwright.access.mixins.json",
+    "blockwright.mixins.json"
+  ],
+  "depends": {
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabricloader": ">=0.16.14",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-networking-api-v1": "*"
+  }
+}

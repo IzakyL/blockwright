@@ -1,0 +1,129 @@
+// Shared by every platform build: the version, the source layers, and the compile check of the SDK's Java.
+import groovy.json.JsonSlurper
+
+def agentRoot = rootDir.parentFile
+def packages = new File(agentRoot, "../packages").canonicalFile
+def platform = rootDir.name
+
+def metadata = new Properties()
+new File(agentRoot, "agent.properties").withInputStream { metadata.load(it) }
+group = metadata.maven_group
+version = metadata.mod_version
+
+/**
+ * Resolves the layers that layers.json lists for this platform, most general first. A file replaces one with
+ * the same path in a more general layer only when its own layer declares that under "overrides", and a platform
+ * drops a file only when it lists it under "omits". Undeclared and stale entries of any platform fail the build.
+ */
+def layered = { File root, String javaDir ->
+    def spec = new JsonSlurper().parse(new File(root, "layers.json"))
+    def overrides = spec.overrides ?: [:]
+    def omits = spec.omits ?: [:]
+    def dirOf = { layer -> javaDir ? new File(root, "$layer/$javaDir") : new File(root, layer) }
+    def problems = [] as TreeSet
+    def files = spec.platforms.values().flatten().unique(false).collectEntries { layer ->
+        def dir = dirOf(layer)
+        if (!dir.isDirectory()) problems << "missing layer directory: $dir".toString()
+        [layer, fileTree(dir) { include "**/*.java" }.files
+            .collect { dir.toPath().relativize(it.toPath()).toString().replace(File.separator, "/") } as Set]
+    }
+    def replaced = [:].withDefault { [] as Set }
+    def owners = spec.platforms.collectEntries { name, layers ->
+        def owner = [:]
+        for (layer in layers) {
+            for (path in files[layer]) {
+                if (owner.containsKey(path)) {
+                    replaced[layer] << path
+                    if (!(path in (overrides[layer] ?: []))) {
+                        problems << "undeclared override: $layer replaces $path from ${owner[path]}".toString()
+                    }
+                }
+                owner[path] = layer
+            }
+        }
+        for (path in (omits[name] ?: [])) {
+            if (owner.remove(path) == null) problems << "stale omit: $name has no $path".toString()
+        }
+        [name, owner]
+    }
+    overrides.each { layer, paths ->
+        (paths as Set).findAll { !(it in replaced[layer]) }.each {
+            problems << "stale override: $layer replaces no $it".toString()
+        }
+    }
+    omits.keySet().findAll { !spec.platforms.containsKey(it) }.each { problems << "unknown platform in omits: $it".toString() }
+    // A Java file outside every listed layer would otherwise never be compiled.
+    def roots = files.keySet().collect { dirOf(it).toPath() }
+    fileTree(root) { include "**/*.java"; exclude "*/build/**", "**/test/**", "*/run/**" }.files
+        .findAll { file -> !roots.any { file.toPath().startsWith(it) } }
+        .each { problems << "outside every layer: $it".toString() }
+    if (problems) throw new GradleException("${new File(root, 'layers.json')}:\n  " + problems.join("\n  "))
+    def owner = owners[platform]
+    if (owner == null) throw new GradleException("${new File(root, 'layers.json')} does not list $platform")
+    [dirs    : spec.platforms[platform].collect(dirOf),
+     excluded: { entry -> !entry.directory && entry.file != new File(dirOf(owner[entry.path] ?: "."), entry.path) }]
+}
+
+def agentSources = layered(agentRoot, "java")
+// Prefab Java is sent into the game as source and compiled there. This source set compile-checks it against the
+// game classpath and the public api only; it is never bundled.
+def prefabSources = layered(new File(packages, "blockwright-minecraft/java"), "")
+// The other packages have one unlayered source tree. blockwright-cinema does not support 1.20.1: its
+// Sight.java needs a ClipContext constructor added later.
+def plainPrefabs = platform.endsWith("-1.20.1") ? [] : packages.listFiles().findAll { it.name != "blockwright-minecraft" }
+    .collect { new File(it, "java") }.findAll { it.isDirectory() }.sort()
+
+def apiJar = tasks.register("apiJar", Jar) {
+    description = "The dev.blockwright.api package alone, which is all module code may reference."
+    archiveClassifier = "api"
+    destinationDirectory = layout.buildDirectory.dir("api")
+    from(sourceSets.main.output) {
+        include "dev/blockwright/api/**"
+    }
+}
+
+sourceSets {
+    main {
+        java.srcDirs = agentSources.dirs
+        java.exclude agentSources.excluded
+        resources.srcDirs = ["resources"]
+    }
+    test {
+        java.srcDirs = []
+        resources.srcDirs = []
+    }
+    modules {
+        java.srcDirs = prefabSources.dirs + plainPrefabs
+        java.exclude { entry -> !plainPrefabs.any { entry.file.toPath().startsWith(it.toPath()) } && prefabSources.excluded(entry) }
+        resources.srcDirs = []
+        compileClasspath = sourceSets.main.compileClasspath + files(apiJar)
+    }
+}
+
+// The agent calls Minecraft directly; tests only need its classes to link, never to bootstrap.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+
+// GameEndpointTest sends this platform's effective prefab sources to a compiler as the SDK would.
+def prefabs = tasks.register("prepareModules", Sync) {
+    from(prefabSources.dirs) {
+        exclude prefabSources.excluded
+        include "**/*.java"
+    }
+    includeEmptyDirs = false
+    into layout.buildDirectory.dir("prefabs")
+}
+tasks.named("test") {
+    inputs.files(prefabs)
+    systemProperty "blockwright.test.moduleSources", layout.buildDirectory.dir("prefabs").get().asFile.absolutePath
+    useJUnitPlatform()
+    testLogging { events "failed" }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("compileModulesJava")
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}
