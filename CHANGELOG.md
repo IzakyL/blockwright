@@ -4,7 +4,7 @@
 
 - Add optional development agents for Fabric 1.20.1, 1.21.1, 1.21.11 and
   26.4.1 and NeoForge 26.1.2, with versioned SDK sources and runtime profiles.
-- Run Forge and Fabric clients on Linux offscreen, as NeoForge clients already did. No client
+- Run every client on Linux offscreen, as NeoForge 1.21.1 clients already did. No client
   needs a display or Xvfb, and clients running side by side no longer share a mouse pointer.
 - Keep the world frozen after a bounded sprint without simulating an extra tick.
 - Add `screen.waitForResourceReload()` to wait for queued client reloads and the loading overlay.
