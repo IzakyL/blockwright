@@ -3,7 +3,7 @@ import { launchPair } from "@izakyl/blockwright-client";
 import { defineTask, input, javaTask, media, minecraft, player, screen, SyncLedger, tick, world } from "@izakyl/blockwright-minecraft";
 import { LIVE_DIR, liveTarget, runId } from "./helpers";
 
-// Run under a display (xvfb-run on headless Linux) with the JDK for the selected game.
+// Run with the JDK for the selected game.
 const { loader, config, agentMod, version } = liveTarget();
 
 const CLIENT_BLOCK = defineTask<void, string>({

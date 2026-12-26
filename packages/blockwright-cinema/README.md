@@ -10,7 +10,7 @@ npm install @izakyl/blockwright-cinema @izakyl/blockwright-minecraft
 Released baseline: Linux x64, Node >=22.14, ESM. Encoding the finished frames needs `ffmpeg` on
 PATH. Minecraft 1.21.1 / NeoForge 21.1.233 is the default pair. The Linux
 development bundle also supports Minecraft 1.20.1 / Forge 47.4.10 with JDK 17
-and a display or Xvfb. For additional Forge cameras pass `loader: "forge"`,
+and no display server. For additional Forge cameras pass `loader: "forge"`,
 `config` and the target `serverId` in each camera's `launch` options.
 
 Shader-pack seeding uses Windows' built-in `tar.exe`; Linux needs `unzip` on PATH.

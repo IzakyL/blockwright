@@ -10,6 +10,7 @@
     "FogRendererMixin",
     "FontMixin",
     "GameRendererMixin",
+    "GLXMixin",
     "GuiGraphicsMixin",
     "InputConstantsMixin",
     "ItemRendererMixin",
@@ -17,8 +18,10 @@
     "LevelViewMixin",
     "LibraryMixin",
     "LoadingErrorScreenMixin",
+    "RenderSystemMixin",
     "RenderTypeMixin",
-    "ToastComponentMixin"
+    "ToastComponentMixin",
+    "WindowMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

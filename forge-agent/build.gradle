@@ -29,7 +29,7 @@ sourceSets.main.java.exclude { entry ->
     entry.file.toPath().startsWith(shared.toPath()) && (
         file("src/main/java/${entry.path}").isFile() ||
         (entry.path.contains('/mixin/') && !(entry.name - '.java' in renderMixins)) ||
-        entry.name in ['ClientPacketListenerAccessor.java', 'ClientOffscreen.java', 'ClientExit.java']
+        entry.name in ['ClientPacketListenerAccessor.java']
     )
 }
 

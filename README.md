@@ -98,7 +98,7 @@ Development builds also support Forge 47.4.10 on Linux x64. Install a JDK 17
 and use a separate configuration file. Start with the quick start above, replace
 every `neoforge` table name with `forge`, and set `minecraft_version = "1.20.1"`
 and `loader_version = "47.4.10"`. Set `[forge.java] runtime` to the JDK 17
-executable if it is outside PATH. Clients need a display, such as Xvfb.
+executable if it is outside PATH. Clients run offscreen and need no display server.
 
 ```ts
 const test = createGameTest({ loader: "forge", config: "forge.toml" });
@@ -116,7 +116,7 @@ client synchronization, inventory input and screenshots. Freezing keeps players
 and the server loop running, including independent Forge tick listeners.
 You can position a free camera, inspect HUD and world draw calls, record the
 client's audio mix and capture video or frame-stepped timelapses. Install FFmpeg
-for encoding. On headless Linux, run the tests with `xvfb-run -a`.
+for encoding.
 
 When testing both loaders in one checkout, use separate configuration files
 and select the corresponding jars in each. The `mods sync` command writes

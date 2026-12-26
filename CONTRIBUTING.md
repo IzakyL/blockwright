@@ -56,11 +56,11 @@ using the process in [SECURITY.md](SECURITY.md).
 
 Build the development bundle above. After reading and accepting the Minecraft
 EULA, run the Forge suite from the repository root with JDK 17 and FFmpeg on PATH.
-On headless Linux, install Xvfb and xauth as described in [environment setup](docs/environment.md).
+Clients run offscreen, so no display server is needed.
 
 ```sh
 export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
-xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
   minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
   sound.spec.ts cinema.spec.ts --workers=1
 ```
@@ -95,13 +95,14 @@ npm run build:dev
 Replace `--all` with one or more `--with=fabric-1.21.1` style options to
 build selected targets alongside the original agents. Each game loads the
 matching agent and Java sources. Keep Minecraft versions in separate worlds.
-On Linux, use Xvfb or an interactive display. Minecraft 26.4.1 needs Vulkan.
+On Linux, clients run offscreen. Minecraft 26.4.1 draws with Vulkan, or with
+OpenGL when the only Vulkan device is a software one and the config does not ask for it.
 
 After accepting the Minecraft EULA and putting the game JDK on PATH, run
 the same server and client checks with the selected platform.
 
 ```sh
-BW_PLATFORM=fabric1211 xvfb-run -a npm run test:live -- forge-tick.spec.ts forge.spec.ts \
+BW_PLATFORM=fabric1211 npm run test:live -- offscreen.spec.ts forge-tick.spec.ts forge.spec.ts \
   minecraft-core.spec.ts minecraft-world.spec.ts minecraft-client.spec.ts minecraft-media.spec.ts --workers=1
 ```
 

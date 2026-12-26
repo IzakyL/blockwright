@@ -46,8 +46,10 @@ export function liveTarget() {
 }
 
 /** Run the same visual assertions on the selected platform or default NeoForge client. */
-export function visualGameOptions(neoConfig = "blockwright-offscreen.toml") {
-  const { loader, config, agentMod } = liveTarget();
+export function visualGameOptions(neoConfig = "blockwright-offscreen.toml", profile?: "software") {
+  const { loader, config: base, agentMod } = liveTarget();
+  // Each platform profile has a software twin, such as fabric1201-software.
+  const config = base && profile ? (base.includes("#") ? `${base}-${profile}` : `${base}#${profile}`) : base;
   return config
     ? { cwd: LIVE_DIR, config, loader, server: { agentMod }, client: { agentMod } }
     : { cwd: LIVE_DIR, config: liveConfig(neoConfig) };

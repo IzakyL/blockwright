@@ -5,7 +5,7 @@ use std::{
     process::Stdio,
 };
 
-use crate::config::{GameConfig, InstanceRole, LoadedBlockwrightConfig};
+use crate::config::{GameConfig, InstanceRole, LoadedBlockwrightConfig, RenderDevice};
 use crate::loader::ResolvedVersions;
 use crate::store::cache::write_replacing;
 use anyhow::{bail, Context, Result};
@@ -101,7 +101,7 @@ pub(super) fn seed_and_launch(
                 args,
                 cwd,
                 server_port_file: None,
-                env: client_env(),
+                env: client_env(resolved, game.client.display.device),
             }
         }
     })
@@ -365,8 +365,25 @@ fn prepare_client_files(game_dir: &Path) -> Result<()> {
 /// The agent renders the client's audio through an OpenAL loopback device, but OpenAL-soft still
 /// enumerates its backends (the sound engine polls the default device); the null backend keeps that
 /// from reaching the machine's sound server.
-fn client_env() -> BTreeMap<String, String> {
-    BTreeMap::from([("ALSOFT_DRIVERS".to_string(), "null".to_string())])
+///
+/// Agents on GLFW select its Null platform and an EGL device themselves. Minecraft 26.4 and later use SDL,
+/// whose offscreen driver renders to a headless Vulkan surface and is chosen before the game starts.
+fn client_env(resolved: &ResolvedVersions, device: RenderDevice) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::from([("ALSOFT_DRIVERS".to_string(), "null".to_string())]);
+    if cfg!(target_os = "linux") && uses_sdl(&resolved.minecraft_version) {
+        env.insert("SDL_VIDEO_DRIVER".to_string(), "offscreen".to_string());
+        if device == RenderDevice::Software {
+            env.insert("VK_LOADER_DRIVERS_SELECT".to_string(), "*lvp*".to_string());
+        }
+    }
+    env
+}
+
+fn uses_sdl(minecraft_version: &str) -> bool {
+    let mut parts = minecraft_version
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (26, 4)
 }
 
 fn prepare_client_command(
@@ -546,6 +563,16 @@ mod tests {
     use super::*;
     use crate::config::ClientConfig;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn only_games_on_sdl_take_its_offscreen_driver() {
+        for version in ["26.4", "26.4.1", "27.1"] {
+            assert!(uses_sdl(version), "{version}");
+        }
+        for version in ["1.20.1", "1.21.11", "26.1.2"] {
+            assert!(!uses_sdl(version), "{version}");
+        }
+    }
 
     #[test]
     fn java_argument_files_quote_empty_values_paths_quotes_and_control_characters() {

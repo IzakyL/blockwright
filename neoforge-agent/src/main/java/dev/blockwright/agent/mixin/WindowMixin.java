@@ -20,11 +20,13 @@ public class WindowMixin {
     @Shadow private boolean fullscreen;
     @Shadow private boolean actuallyFullscreen;
 
-    @Inject(
+    // A redirect, because Mixin 0.8.5 on Forge only lets an inject reach the end of a constructor.
+    @Redirect(
         method = "<init>",
-        at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwDefaultWindowHints()V", shift = At.Shift.AFTER)
+        at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwDefaultWindowHints()V")
     )
-    private void blockwright$hiddenWindowHints(CallbackInfo info) {
+    private void blockwright$hiddenWindowHints() {
+        GLFW.glfwDefaultWindowHints();
         if (ClientOffscreen.usesHiddenWindow()) {
             // Fullscreen windows are always visible, regardless of GLFW_VISIBLE.
             this.fullscreen = false;

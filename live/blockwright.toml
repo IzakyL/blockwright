@@ -18,3 +18,13 @@ options = { guiScale = "1", fullscreen = "false" }
 [profile.neoforge26.neoforge]
 minecraft_version = "26.1.2"
 loader_version = "26.1.2.130"
+
+[profile.software.neoforge.client.display]
+device = "software"
+
+[profile.neoforge26-software.neoforge]
+minecraft_version = "26.1.2"
+loader_version = "26.1.2.130"
+
+[profile.neoforge26-software.neoforge.client.display]
+device = "software"

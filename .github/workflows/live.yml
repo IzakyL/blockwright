@@ -29,7 +29,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libssl-dev libegl1 libgl1 libgl1-mesa-dri libx11-6 libxrandr2 libxcursor1 libxi6 libxinerama1 libxxf86vm1 libasound2t64 ffmpeg xvfb xauth
+          sudo apt-get install -y pkg-config libssl-dev libegl1 libgl1 libgl1-mesa-dri libx11-6 libxrandr2 libxcursor1 libxi6 libxinerama1 libxxf86vm1 libasound2t64 ffmpeg
       - run: rustup show
       - run: npm install --global npm@12.0.2
       - run: npm ci
@@ -49,7 +49,7 @@ jobs:
         run: |
           export PATH="$JAVA_HOME_17_X64/bin:$PATH"
           export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
-          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+          npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
             minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
             sound.spec.ts cinema.spec.ts --workers=1 --reporter=line,json --output test-results/forge
       - uses: actions/upload-artifact@v4
@@ -89,7 +89,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libssl-dev libegl1 libgl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers libasound2t64 ffmpeg xvfb xauth
+          sudo apt-get install -y pkg-config libssl-dev libegl1 libgl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers libasound2t64 ffmpeg
       - run: rustup show
       - run: npm install --global npm@12.0.2
       - run: npm ci
@@ -103,7 +103,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           export PATH="$JAVA_HOME_${{ matrix.java }}_X64/bin:$PATH"
-          xvfb-run -a npm run test:live -- forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts minecraft-world.spec.ts \
+          npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts minecraft-world.spec.ts \
             minecraft-client.spec.ts minecraft-media.spec.ts --workers=1 --reporter=line,json --output=test-results/preview
       - uses: actions/upload-artifact@v4
         if: always()

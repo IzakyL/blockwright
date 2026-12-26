@@ -11,3 +11,6 @@ properties = { "level-seed" = "blockwright-live", "allow-flight" = "true" }
 [forge.client]
 connect = "127.0.0.1:25565"
 options = { guiScale = "1", fullscreen = "false" }
+
+[profile.software.forge.client.display]
+device = "software"

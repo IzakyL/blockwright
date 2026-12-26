@@ -10,6 +10,7 @@
     "FogRendererMixin",
     "FontMixin",
     "GameRendererMixin",
+    "GLXMixin",
     "GuiGraphicsMixin",
     "InputConstantsMixin",
     "ItemRendererMixin",
@@ -18,8 +19,10 @@
     "LibraryMixin",
     "MinecraftFrameMixin",
     "MouseDispatchMixin",
+    "RenderSystemMixin",
     "RenderTypeMixin",
-    "ToastComponentMixin"
+    "ToastComponentMixin",
+    "WindowMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

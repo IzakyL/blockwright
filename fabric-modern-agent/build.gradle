@@ -58,9 +58,10 @@ def overlays = [
 sourceSets.main.java {
     srcDirs = overlays
     exclude { entry ->
-        if (!remap && entry.name in ['ClientOffscreen.java', 'ClientExit.java', 'NameTagPassMixin.java']) return true
-        if (entry.name in ['GlDeviceMixin.java', 'ClientPacketListenerAccessor.java', 'WindowMixin.java', 'GLXMixin.java',
-            'RenderSystemMixin.java', 'FontMixin.java', 'ItemRendererMixin.java', 'EntityRendererMixin.java',
+        // 26.4.1 uses SDL's own offscreen driver, so the GLFW and EGL display code stays out.
+        if (!remap && entry.name in ['ClientExit.java', 'NameTagPassMixin.java',
+            'GlDeviceMixin.java', 'GLXMixin.java', 'RenderSystemMixin.java']) return true
+        if (entry.name in ['ClientPacketListenerAccessor.java', 'FontMixin.java', 'ItemRendererMixin.java', 'EntityRendererMixin.java',
             'LoadingErrorScreenMixin.java', 'ClientLoadingFailure.java']) return true
         def owner = overlays.find { new File(it, entry.path).isFile() }
         owner != null && !entry.file.toPath().startsWith(owner.toPath())
@@ -69,11 +70,12 @@ sourceSets.main.java {
 processResources {
     inputs.properties(version: project.version, minecraft: mc, java: remap ? 21 : 25)
     filesMatching('fabric.mod.json') { expand(inputs.properties) }
-    if (!remap) {
-        // 26.4.1 collects text nodes directly and no longer has a separate name tag pass.
-        filesMatching('blockwright.mixins.json') {
-            filter { line -> line.contains('"NameTagPassMixin"') ? null : line }
-        }
+    // 26.4.1 collects text nodes directly and no longer has a separate name tag pass. It uses SDL and Vulkan
+    // in place of GLFW.
+    def absent = (remap ? ['VulkanBackendMixin', 'VulkanDeviceMixin']
+        : ['NameTagPassMixin', 'GlDeviceMixin', 'GLXMixin', 'RenderSystemMixin']).collect { "\"$it\"".toString() }
+    filesMatching('blockwright.mixins.json') {
+        filter { line -> absent.any { line.contains(it) } ? null : line }
     }
 }
 

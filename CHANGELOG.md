@@ -4,13 +4,14 @@
 
 - Add optional development agents for Fabric 1.20.1, 1.21.1, 1.21.11 and
   26.4.1 and NeoForge 26.1.2, with versioned SDK sources and runtime profiles.
+- Run Forge and Fabric clients on Linux offscreen, as NeoForge clients already did. No client
+  needs a display or Xvfb, and clients running side by side no longer share a mouse pointer.
 - Keep the world frozen after a bounded sprint without simulating an extra tick.
 - Add `screen.waitForResourceReload()` to wait for queued client reloads and the loading overlay.
 
 - Add a Linux Forge 1.20.1 / 47.4.10 preview for JDK 17 with Mojang-named
   dynamic tasks and reflection, world simulation controls, client input,
   free camera, HUD and world draw capture, screenshots, audio and video recording.
-  Forge clients on Linux require a display or Xvfb.
   Set `loader: "forge"` in the SDK or `--loader forge` in MCP.
 - Bind paired clients to the selected server when sharing a driver.
 

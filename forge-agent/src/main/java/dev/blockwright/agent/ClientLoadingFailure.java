@@ -20,6 +20,6 @@ public final class ClientLoadingFailure {
                 error.getModInfo() == null ? "?" : error.getModInfo().getModId(),
                 error.getI18NMessage(), error.getCause()))
             .toList();
-        LoadingFailureReport.exit(errors, dumpedLocation, ModLoadingException.class.getName(), () -> {});
+        LoadingFailureReport.exit(errors, dumpedLocation, ModLoadingException.class.getName(), ClientOffscreen::release);
     }
 }

@@ -9,6 +9,8 @@
     "CuboidGizmoMixin",
     "ShapeRendererMixin",
     "GameRendererMixin",
+    "GlDeviceMixin",
+    "GLXMixin",
     "FogRendererMixin",
     "GuiGraphicsMixin",
     "WorldTextMixin",
@@ -18,8 +20,12 @@
     "LibraryMixin",
     "MinecraftFrameMixin",
     "MouseDispatchMixin",
+    "RenderSystemMixin",
     "RenderTypeMixin",
-    "ToastComponentMixin"
+    "ToastComponentMixin",
+    "VulkanBackendMixin",
+    "VulkanDeviceMixin",
+    "WindowMixin"
   ],
   "injectors": {
     "defaultRequire": 1

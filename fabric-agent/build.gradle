@@ -44,7 +44,7 @@ sourceSets.main {
         legacy && neoSource && (
             new File(forge, entry.path).isFile() ||
             (entry.path.contains('/mixin/') && !(entry.name - '.java' in renderMixins)) ||
-            entry.name in ['ClientPacketListenerAccessor.java', 'ClientOffscreen.java', 'ClientExit.java']
+            entry.name in ['ClientPacketListenerAccessor.java']
         )
     }
 }

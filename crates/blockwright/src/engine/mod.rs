@@ -263,15 +263,6 @@ pub async fn prepare_launch(
     if let Some(endpoint) = &options.control_endpoint {
         env.insert("BLOCKWRIGHT_CONTROL_ENDPOINT".to_string(), endpoint.clone());
     }
-    if resolved.loader != crate::config::Loader::NeoForge
-        && role == InstanceRole::Client
-        && matches!(
-            game.client.display.device,
-            crate::config::RenderDevice::Software
-        )
-    {
-        env.insert("LIBGL_ALWAYS_SOFTWARE".into(), "1".into());
-    }
     env.extend(launch.env);
 
     let plan = LaunchPlan {
