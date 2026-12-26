@@ -17,6 +17,15 @@ public class GlDeviceMixin {
         }
     }
 
+    /** GLFW's Null platform answers a size limit with a resize, which the game cannot take this early. */
+    @Redirect(method = "<init>", at = @At(value = "INVOKE",
+        target = "Lorg/lwjgl/glfw/GLFW;glfwSetWindowSizeLimits(JIIII)V"))
+    private void blockwright$sizeLimits(long window, int minWidth, int minHeight, int maxWidth, int maxHeight) {
+        if (!ClientOffscreen.usesEgl()) {
+            GLFW.glfwSetWindowSizeLimits(window, minWidth, minHeight, maxWidth, maxHeight);
+        }
+    }
+
     @Redirect(method = "setVsync", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwSwapInterval(I)V"))
     private void blockwright$swapInterval(int interval) {
         if (!ClientOffscreen.usesEgl()) {
