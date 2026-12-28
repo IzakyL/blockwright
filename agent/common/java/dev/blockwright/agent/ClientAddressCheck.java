@@ -32,7 +32,7 @@ public final class ClientAddressCheck implements AddressCheck {
     }
 
     // The name as typed: looking up any other one here could block just as the download does.
-    private static boolean isLoopback(String host) {
+    static boolean isLoopback(String host) {
         return host.equalsIgnoreCase("localhost")
             || InetAddresses.isInetAddress(host) && InetAddresses.forString(host).isLoopbackAddress();
     }

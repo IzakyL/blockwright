@@ -31,11 +31,19 @@ class ClientAddressCheckTest {
         };
     });
 
+    // ServerAddress opens the game's log files when it initialises, so host names are checked as strings.
+    @Test
+    void knowsThisMachineByName() {
+        for (String host : new String[] {"127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST", "::1"}) {
+            assertTrue(ClientAddressCheck.isLoopback(host), host);
+        }
+        for (String host : new String[] {"203.0.113.7", "localhost.example.com", "example.com", ""}) {
+            assertFalse(ClientAddressCheck.isLoopback(host), host);
+        }
+    }
+
     @Test
     void joinsThisMachineWithoutTheBlockList() throws Exception {
-        for (String host : new String[] {"127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST", "[::1]"}) {
-            assertTrue(check.isAllowed(ServerAddress.parseString(host + ":25570")), host);
-        }
         assertTrue(check.isAllowed(resolved("127.0.0.1")));
         assertTrue(check.isAllowed(resolved("::1")));
         assertEquals(0, downloads.get());
@@ -43,9 +51,8 @@ class ClientAddressCheckTest {
 
     @Test
     void appliesTheBlockListToOtherServers() throws Exception {
-        assertFalse(check.isAllowed(ServerAddress.parseString("203.0.113.7:25565")));
-        assertFalse(check.isAllowed(ServerAddress.parseString("localhost.example.com")));
         assertFalse(check.isAllowed(resolved("203.0.113.7")));
+        assertFalse(check.isAllowed(resolved("203.0.113.8")));
         assertEquals(1, downloads.get());
     }
 
