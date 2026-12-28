@@ -6,9 +6,9 @@ VERSION=$(node -p "require(process.argv[1]).version" "$REPO_ROOT/packages/blockw
 AGENTS_DIR="$REPO_ROOT/packages/blockwright-client/dist/agents"
 rm -rf "$AGENTS_DIR"
 mkdir -p "$AGENTS_DIR"
-for project in neoforge-agent coverage-report; do
+for project in agent/neoforge-1.21.1 coverage-report; do
   case "$project" in
-    neoforge-agent) name="blockwright-neoforge-agent-$VERSION.jar" ;;
+    agent/neoforge-1.21.1) name="blockwright-neoforge-agent-$VERSION.jar" ;;
     coverage-report) name="blockwright-coverage-$VERSION.jar" ;;
   esac
   jar="$REPO_ROOT/$project/build/libs/$name"

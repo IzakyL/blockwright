@@ -1,0 +1,33 @@
+{
+  "platforms": {
+    "neoforge-1.21.1": ["common", "minecraft/legacy", "loader/neoforge", "neoforge-1.21.1"],
+    "neoforge-26.1.2": ["common", "minecraft/modern", "minecraft/26", "minecraft/26.1.2", "loader/neoforge", "neoforge-26.1.2"],
+    "forge-1.20.1": ["common", "minecraft/legacy", "minecraft/1.20.1", "loader/forge"],
+    "fabric-1.20.1": ["common", "minecraft/legacy", "minecraft/1.20.1", "loader/fabric", "fabric-1.20.1"],
+    "fabric-1.21.1": ["common", "minecraft/legacy", "loader/fabric"],
+    "fabric-1.21.11": ["common", "minecraft/modern", "minecraft/1.21.11", "loader/fabric"],
+    "fabric-26.4.1": ["common", "minecraft/modern", "minecraft/26", "minecraft/26.4.1", "loader/fabric"]
+  },
+  "overrides": {
+    "loader/fabric": [
+      "blockwright/minecraft/client/ClientFields.java"
+    ],
+    "loader/forge": [
+      "blockwright/minecraft/client/MouseMovement.java"
+    ],
+    "minecraft/1.20.1": [
+      "blockwright/minecraft/media/TerrainReadiness.java",
+      "blockwright/minecraft/world/ServerAccess.java"
+    ],
+    "minecraft/26.4.1": [
+      "blockwright/minecraft/client/InputAccess.java",
+      "blockwright/minecraft/core/client/ClientDisplay.java",
+      "blockwright/minecraft/core/client/NativeInput.java",
+      "blockwright/minecraft/media/TerrainReadiness.java"
+    ],
+    "fabric-1.20.1": [
+      "blockwright/minecraft/client/MouseMovement.java",
+      "blockwright/minecraft/core/ItemAccess.java"
+    ]
+  }
+}

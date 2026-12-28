@@ -30,7 +30,7 @@ The hidden-window design follows the [GLFW context guide](https://www.glfw.org/d
 After running the probe, exercise the production agent backend on the same GPU:
 
 ```powershell
-cd neoforge-agent
+cd agent/neoforge-1.21.1
 ./gradlew.bat test --tests dev.blockwright.agent.ClientOffscreenTest -I ../scripts/probes/windows-display/native-agent-test.gradle --no-daemon
 ```
 

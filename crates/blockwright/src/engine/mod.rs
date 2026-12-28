@@ -1,3 +1,4 @@
+mod fabric;
 pub(crate) mod launch;
 pub(crate) mod managed_client;
 
@@ -13,8 +14,8 @@ use uuid::Uuid;
 
 use crate::config::{InstanceRole, LoadedBlockwrightConfig, WorldPreset};
 use crate::coverage;
+use crate::loader::{self, ResolvedVersions, RuntimeRequirements};
 use crate::mods;
-use crate::neoforge::{self, NeoForgeRuntimeRequirements, ResolvedNeoForgeVersions};
 use crate::platform::fs as platform_fs;
 use crate::registry;
 use crate::store::{self, cache, StoreLock};
@@ -75,8 +76,8 @@ pub struct LaunchPlan {
     pub cwd: PathBuf,
     pub env: BTreeMap<String, String>,
     pub mods: Vec<String>,
-    pub resolved: ResolvedNeoForgeVersions,
-    pub requirements: NeoForgeRuntimeRequirements,
+    pub resolved: ResolvedVersions,
+    pub requirements: RuntimeRequirements,
     pub warnings: Vec<String>,
     pub server_port_file: Option<PathBuf>,
 }
@@ -95,16 +96,20 @@ pub(crate) struct LaunchCommand {
     pub env: BTreeMap<String, String>,
 }
 
-/// What a launch holds from before its instance dir is cleared until the instance is
-/// registered: the store, shared, so a gc cannot take the dir as abandoned in between; and the
-/// instance dir, exclusively, so a second launch under the same instance name cannot fill it at
-/// the same time (the registry only covers it once the first one is registered).
+/// Protect installation against store GC, and the instance directory against other
+/// drivers, including drivers using the same config from a different working directory.
 pub struct LaunchLock {
     _store: StoreLock,
-    _instance: fs::File,
+    instance: fs::File,
 }
 
 impl LaunchLock {
+    /// Once registered, allow store GC but keep exclusive use of the directory
+    /// until the driver has finished closing and reclaiming this instance.
+    pub fn into_instance_lock(self) -> fs::File {
+        self.instance
+    }
+
     fn acquire(store_dir: &Path, instance_dir: &Path) -> Result<Self> {
         let store = StoreLock::shared(store_dir)?;
         let parent = instance_dir.parent().unwrap_or(Path::new("."));
@@ -117,14 +122,14 @@ impl LaunchLock {
         let path = parent.join(format!(".{name}.lock"));
         let Some(instance) = store::lock_file(&path, store::LockMode::TryExclusive)? else {
             anyhow::bail!(
-                "another launch is already filling {}; wait for it, or launch under another \
+                "another launch is already using {}; wait for it, or launch under another \
                  instance name",
                 instance_dir.display()
             );
         };
         Ok(Self {
             _store: store,
-            _instance: instance,
+            instance,
         })
     }
 }
@@ -136,29 +141,46 @@ pub async fn prepare_launch(
     options: LaunchOptions,
 ) -> Result<(LaunchPlan, LaunchLock)> {
     let config = &loaded.config;
-    let neoforge_config = &config.neoforge;
+    let game = &config.game;
     let role = options.role;
     if role == InstanceRole::Client {
-        neoforge_config.client.display.validate()?;
+        game.client.display.validate()?;
     }
-    if role == InstanceRole::Server && !neoforge_config.server.eula {
-        anyhow::bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [neoforge.server] eula = true in your config to accept it");
+    if role == InstanceRole::Server && !game.server.eula {
+        anyhow::bail!("Minecraft EULA acceptance is required: read https://www.minecraft.net/eula and set [{}.server] eula = true in your config to accept it", game.loader.id());
     }
 
-    let instance_id = format!("neoforge-{}-{}", role.as_str(), Uuid::new_v4());
+    let resolved = loader::resolve_versions(game).await?;
+    let requirements = loader::runtime_requirements(game, &resolved);
+    let loader = game.loader.id();
+    let instance_id = format!("{loader}-{}-{}", role.as_str(), Uuid::new_v4());
     let instance_name = options
         .instance_name
         .clone()
-        .or_else(|| neoforge_config.instance_name.clone())
-        .unwrap_or_else(|| format!("neoforge-{}", role.as_str()));
+        .or_else(|| game.instance_name.clone())
+        .unwrap_or_else(|| format!("{loader}-{}", role.as_str()));
     let store_dir = loaded.store_dir();
     let instance_dir = loaded
-        .resolve_path(&neoforge_config.instances_dir)
+        .resolve_path(&game.instances_dir)
         .join(store::sanitize_name(&instance_name));
     let (lock_dir, locked_dir) = (store_dir.clone(), instance_dir.clone());
     let lock = blocking(move || LaunchLock::acquire(&lock_dir, &locked_dir)).await?;
     refuse_running_instance_dir(&instance_dir)?;
-    if !(options.reuse_instance_dir || options.keep_instance_dir) && instance_dir.exists() {
+    if options.reuse_instance_dir || options.keep_instance_dir {
+        let libraries = instance_dir.join("libraries");
+        let has_other_loader = [
+            "net/minecraftforge/forge",
+            "net/neoforged/neoforge",
+            "net/fabricmc/fabric-loader",
+        ]
+        .iter()
+        .any(|&path| path != resolved.group_path() && libraries.join(path).is_dir());
+        anyhow::ensure!(
+            !has_other_loader,
+            "cannot reuse {} with {loader}: it was installed for a different loader",
+            instance_dir.display()
+        );
+    } else if instance_dir.exists() {
         let doomed = instance_dir.clone();
         blocking(move || {
             platform_fs::remove_dir_all(&doomed)
@@ -168,6 +190,7 @@ pub async fn prepare_launch(
     }
     fs::create_dir_all(&instance_dir)
         .with_context(|| format!("failed to create instance dir {}", instance_dir.display()))?;
+    bind_game_version(&instance_dir, &resolved)?;
     store::gc::mark_kept(&instance_dir, options.keep_instance_dir)?;
 
     let trace_path = options.trace_path.clone().unwrap_or_else(|| {
@@ -175,14 +198,17 @@ pub async fn prepare_launch(
             .resolve_path(&config.trace.dir)
             .join(format!("{instance_id}.ndjson"))
     });
-    let resolved = neoforge::resolve_versions(neoforge_config).await?;
-    let requirements = neoforge::runtime_requirements(neoforge_config, &resolved);
     let mut warnings = Vec::new();
 
-    let runtime_key = runtime_key(role, &resolved.minecraft_version, &resolved.loader_version);
+    let runtime_version = match resolved.loader {
+        crate::config::Loader::NeoForge => resolved.loader_version.clone(),
+        crate::config::Loader::Fabric => format!("fabric-{}", resolved.loader_version),
+        crate::config::Loader::Forge => format!("forge-{}", resolved.loader_version),
+    };
+    let runtime_key = runtime_key(role, &resolved.minecraft_version, &runtime_version);
     let runtime = ensure_runtime(loaded, role, &resolved, &store_dir, &runtime_key)
         .await
-        .context("failed to install the NeoForge runtime")?;
+        .context("failed to install the game runtime")?;
     let mods = instance_mods(loaded, &options, &store_dir, &mut warnings).await?;
     let coverage = coverage::prepare_launch(loaded, &store_dir, &instance_id, role)
         .await
@@ -213,7 +239,7 @@ pub async fn prepare_launch(
     .context("failed to fill the instance dir")?;
 
     if role == InstanceRole::Client {
-        ensure_client_options_defaults(&instance_dir, &neoforge_config.client.options)
+        ensure_client_options_defaults(&instance_dir, &game.client.options)
             .context("failed to seed client options.txt defaults")?;
     }
     let launch = launch::seed_and_launch(
@@ -280,12 +306,31 @@ async fn instance_mods(
     match launch::resolve_agent_mod_path(loaded, options) {
         Some(path) if path.exists() => files.push(mods::local(&cache, &path).await?),
         Some(path) => warnings.push(format!(
-            "NeoForge agent mod not found at {}; check neoforge.agent_mod",
+            "Blockwright agent mod not found at {}; check agent_mod",
             path.display()
         )),
-        None => warnings.push("NeoForge agent mod not found; set neoforge.agent_mod".to_string()),
+        None => warnings.push("Blockwright agent mod not found; set agent_mod".to_string()),
     }
     Ok(files)
+}
+
+// Keep a reused world on its original Minecraft release. Allow loader updates
+// within the same game version and accept newly seeded instance directories.
+fn bind_game_version(dir: &Path, resolved: &ResolvedVersions) -> Result<()> {
+    let marker = dir.join(".blockwright").join("game-version");
+    let target = format!("{}-{}", resolved.loader.id(), resolved.minecraft_version);
+    if marker.try_exists()? {
+        let previous = fs::read_to_string(&marker)?;
+        anyhow::ensure!(
+            previous == target,
+            "cannot reuse {} for {target}: it belongs to {previous}",
+            dir.display()
+        );
+    } else {
+        fs::create_dir_all(dir.join(".blockwright"))?;
+        cache::write_replacing(&marker, target)?;
+    }
+    Ok(())
 }
 
 fn refuse_running_instance_dir(instance_dir: &Path) -> Result<()> {
@@ -321,7 +366,7 @@ fn runtime_key(role: InstanceRole, minecraft: &str, loader: &str) -> String {
 async fn ensure_runtime(
     loaded: &LoadedBlockwrightConfig,
     role: InstanceRole,
-    resolved: &ResolvedNeoForgeVersions,
+    resolved: &ResolvedVersions,
     store_dir: &Path,
     key: &str,
 ) -> Result<PathBuf> {
@@ -346,15 +391,16 @@ async fn ensure_runtime(
     fs::create_dir_all(&staging)
         .with_context(|| format!("failed to create {}", staging.display()))?;
     let built = async {
-        let installer = neoforge::ensure_installer(store_dir, resolved).await?;
-        launch::install_runtime(
-            &loaded.config.neoforge,
-            role,
-            resolved,
-            &installer,
-            &staging,
-        )
-        .await?;
+        if resolved.loader == crate::config::Loader::Fabric {
+            fabric::install(role, resolved, &staging).await?;
+        } else {
+            let installer = loader::ensure_installer(store_dir, resolved).await?;
+            launch::install_runtime(&loaded.config.game, role, resolved, &installer, &staging)
+                .await?;
+            if resolved.loader == crate::config::Loader::Forge {
+                crate::mappings::prepare(&staging).await?;
+            }
+        }
         let sealing = staging.clone();
         blocking(move || seal_runtime(&sealing)).await
     }
@@ -489,6 +535,24 @@ mod tests {
     use crate::test_support::TempDir;
 
     #[test]
+    fn reused_world_cannot_cross_minecraft_versions_or_loaders() {
+        let tmp = TempDir::new("game-version");
+        let mut version = ResolvedVersions {
+            loader: crate::config::Loader::Fabric,
+            minecraft_version: "1.20.1".into(),
+            loader_version: "0.20.0".into(),
+        };
+        bind_game_version(tmp.path(), &version).unwrap();
+        version.loader_version = "0.20.1".into();
+        bind_game_version(tmp.path(), &version).unwrap();
+        version.minecraft_version = "1.21.1".into();
+        assert!(bind_game_version(tmp.path(), &version).is_err());
+        version.minecraft_version = "1.20.1".into();
+        version.loader = crate::config::Loader::Forge;
+        assert!(bind_game_version(tmp.path(), &version).is_err());
+    }
+
+    #[test]
     fn runtime_trees_are_linked_and_loose_files_copied() {
         use cache::Placement::{Copy, Link, Skip};
         for (rel, expected) in [
@@ -585,10 +649,12 @@ mod tests {
             .err()
             .unwrap()
             .to_string();
-        assert!(error.contains("already filling"), "{error}");
+        assert!(error.contains("already using"), "{error}");
         LaunchLock::acquire(&store, &tmp.path().join("instances/other")).unwrap();
 
-        drop(held);
+        let running = held.into_instance_lock();
+        assert!(LaunchLock::acquire(&store, &instance).is_err());
+        drop(running);
         // Other tests fork children; one can hold a copy of the lock's fd until it execs.
         let retry = std::iter::repeat_with(|| {
             std::thread::sleep(std::time::Duration::from_millis(20));

@@ -1,0 +1,6 @@
+accessWidener v2 named
+# Let the paused tick loop keep chunk tracking and client updates alive.
+accessible method net/minecraft/server/level/ChunkMap getChunks ()Ljava/lang/Iterable;
+accessible method net/minecraft/server/level/ChunkMap tick ()V
+accessible field net/minecraft/server/MinecraftServer nextTickTime J
+accessible field net/minecraft/server/level/ServerLevel entityManager Lnet/minecraft/world/level/entity/PersistentEntitySectionManager;

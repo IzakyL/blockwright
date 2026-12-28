@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { crashAwareRetry, errorSummary, listInstances, type PairCloseResult } from "@izakyl/blockwright-client";
-import type { BlockwrightInstance, InstanceRecord, InstanceRole, RetryPolicy } from "@izakyl/blockwright-client";
+import type { GameLoader, BlockwrightInstance, InstanceRecord, InstanceRole, RetryPolicy } from "@izakyl/blockwright-client";
 import { camera, evidence, GameLaunchError, launchGame, ui } from "@izakyl/blockwright-minecraft";
 import type { Game, LaunchGameOptions, media, MinecraftClient, MinecraftServer } from "@izakyl/blockwright-minecraft";
 import type { AnyUiAdapter, UiHost } from "@izakyl/blockwright-ui";
@@ -13,6 +13,7 @@ export type McpUiAdapter = AnyUiAdapter<MinecraftClient, ui.Probe>;
 
 export interface SessionOptions {
   config?: string;
+  loader?: GameLoader;
   cwd?: string;
   driverPath?: string;
   artifactDir?: string;
@@ -36,6 +37,7 @@ export interface SessionOptions {
 
 export interface LaunchRequest {
   config?: string;
+  loader?: GameLoader;
   restart?: boolean;
   /** Launch attempts in all, for this launch. */
   attempts?: number;
@@ -48,6 +50,7 @@ const DEFAULT_LAUNCH_ATTEMPTS = 2;
 export interface SessionStatus {
   running: boolean;
   config?: string;
+  loader?: GameLoader;
   startedAt?: string;
   artifactDir: string;
   instances: Array<{ role: InstanceRole; instanceId: string; instanceDir: string }>;
@@ -93,7 +96,7 @@ export class BlockwrightSession {
   private lifecycle: Promise<unknown> = Promise.resolve();
   private closing?: Promise<PairCloseResult | undefined>;
   private observation?: evidence.Observation;
-  private launched?: { config?: string; startedAt: string; retried: string[] };
+  private launched?: { config?: string; loader?: GameLoader; startedAt: string; retried: string[] };
   private shotCounter = 0;
   private sections = new Set<UiSection>(UI_SECTIONS);
   private recorded: RecordedStep[] = [];
@@ -128,10 +131,15 @@ export class BlockwrightSession {
     return this.launched?.config ?? this.options.config;
   }
 
+  get launchedLoader(): GameLoader | undefined {
+    return this.launched?.loader ?? this.options.loader;
+  }
+
   status(): SessionStatus {
     return {
       running: this.running,
       config: this.launchedConfig,
+      loader: this.launchedLoader,
       startedAt: this.launched?.startedAt,
       artifactDir: this.artifactDir,
       instances: this.game
@@ -163,6 +171,7 @@ export class BlockwrightSession {
       await this.closeNow();
     }
     const prefix = this.instancePrefix;
+    const loader = request.loader ?? this.options.loader;
     const config = request.config ?? this.options.config;
     const attempts = request.attempts ?? this.options.launchAttempts ?? DEFAULT_LAUNCH_ATTEMPTS;
     let game: Game;
@@ -171,6 +180,7 @@ export class BlockwrightSession {
         cwd: this.options.cwd,
         driverPath: this.options.driverPath,
         config,
+        loader,
         server: { instance: `${prefix}-server` },
         client: { instance: `${prefix}-client` },
         ...(this.options.readyTimeoutMs ? { readyTimeoutMs: this.options.readyTimeoutMs } : {}),
@@ -195,7 +205,7 @@ export class BlockwrightSession {
       }
       throw error;
     }
-    this.launched = { config, startedAt: new Date().toISOString(), retried: game.instances.retried.map(errorSummary) };
+    this.launched = { config, loader, startedAt: new Date().toISOString(), retried: game.instances.retried.map(errorSummary) };
     this.record({ kind: "launch", config });
     return this.status();
   }

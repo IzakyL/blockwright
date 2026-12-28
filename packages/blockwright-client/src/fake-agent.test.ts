@@ -42,7 +42,7 @@ export interface FakeAgent {
   close(): Promise<void>;
 }
 
-/** A game agent speaking the game channel protocol from neoforge-agent/API.md, in this process. */
+/** A game agent speaking the game channel protocol from agent/API.md, in this process. */
 export async function startFakeAgent(options: FakeAgentOptions = {}): Promise<FakeAgent> {
   const token = options.token ?? "test-token";
   const sockets = new Set<Socket>();

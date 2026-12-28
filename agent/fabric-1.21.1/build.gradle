@@ -1,0 +1,7 @@
+plugins {
+    id "fabric-loom" version "1.10.5"
+}
+
+ext.fabricApiVersion = "0.116.19+1.21.1"
+ext.javaRelease = 21
+apply from: "../loader/fabric/fabric.gradle"

@@ -23,7 +23,9 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            17
+            21
       - uses: gradle/actions/setup-gradle@v4
       - run: |
           sudo apt-get update
@@ -34,13 +36,78 @@ jobs:
       - run: npm run build:native
       - run: npm run build:agents
       - run: npm run build:dev
-      - name: Qualify Linux rendering, software EGL, cleanup, coverage and fixtures
+      - name: Check NeoForge rendering, software EGL, cleanup, coverage and fixtures
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/linux-report.json
-        run: npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts --workers=1 --reporter=line,json
+        run: |
+          npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts \
+            --workers=1 --reporter=line,json --output test-results/neoforge
+      - name: Check Forge ticks, reflection, input, rendering, sound and cinema
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/forge-report.json
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
+          npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
+            minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
+            sound.spec.ts cinema.spec.ts --workers=1 --reporter=line,json --output test-results/forge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: linux-game-test-results
-          path: test-results/
+          path: |
+            test-results/
+            live/test-results/
           if-no-files-found: ignore
+  previews:
+    if: inputs.accept_minecraft_eula
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: fabric1201, agent: fabric-1.20.1, java: 17 }
+          - { platform: fabric1211, agent: fabric-1.21.1, java: 21 }
+          - { platform: fabric12111, agent: fabric-1.21.11, java: 21 }
+          - { platform: fabric2641, agent: fabric-26.4.1, java: 25 }
+          - { platform: neoforge26, agent: neoforge26, java: 25 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+            21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libssl-dev libegl1 libgl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers libasound2t64 ffmpeg
+      - run: rustup show
+      - run: npm install --global npm@12.0.2
+      - run: npm ci
+      - run: npm run build:native
+      - run: npm run build:agents -- --with=${{ matrix.agent }}
+      - run: npm run build:dev
+      - name: Exercise the bundled driver and game agent
+        env:
+          BW_PLATFORM: ${{ matrix.platform }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/preview.json
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export PATH="$JAVA_HOME_${{ matrix.java }}_X64/bin:$PATH"
+          npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts minecraft-world.spec.ts \
+            minecraft-client.spec.ts minecraft-media.spec.ts --workers=1 --reporter=line,json --output=test-results/preview
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-${{ matrix.platform }}
+          path: test-results/
+          if-no-files-found: warn

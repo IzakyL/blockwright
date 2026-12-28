@@ -1,0 +1,25 @@
+// Fabric 1.20.1 and 1.21.1. The including build sets fabricApiVersion and javaRelease.
+def gameVersion = rootDir.name - "fabric-"
+apply from: "$rootDir/../agent.gradle"
+base.archivesName = "blockwright-${rootDir.name}-agent"
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+loom.mixin.useLegacyMixinAp = false
+
+dependencies {
+    minecraft "com.mojang:minecraft:${gameVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:0.20.1"
+    ["fabric-api-base", "fabric-lifecycle-events-v1", "fabric-networking-api-v1"].each { module ->
+        modImplementation include(fabricApi.module(module, fabricApiVersion))
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = javaRelease
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") { expand(version: project.version) }
+}

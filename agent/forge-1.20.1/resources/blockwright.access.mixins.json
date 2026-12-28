@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "blockwright.refmap.json",
+  "package": "dev.blockwright.api.access",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ServerConnectionListenerAccessor"
+  ],
+  "client": [
+    "CameraAccessor",
+    "ChatComponentAccessor",
+    "GuiAccessor",
+    "KeyboardHandlerAccessor",
+    "MouseHandlerAccessor",
+    "MultiPlayerGameModeAccessor",
+    "SoundEngineAccessor",
+    "SoundManagerAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

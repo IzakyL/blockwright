@@ -1,0 +1,32 @@
+// Fabric 1.21.11 and 26.4.1. The including build applies Loom and sets fabricApiVersion and javaRelease.
+def gameVersion = rootDir.name - "fabric-"
+apply from: "$rootDir/../agent.gradle"
+base.archivesName = "blockwright-${rootDir.name}-agent"
+
+repositories.named("Fabric") {
+    content {
+        includeGroupByRegex("net[.]fabricmc.*")
+        includeGroup("io.github.llamalad7")
+        includeGroup("org.ow2.asm")
+    }
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(javaRelease)
+
+// 1.21.11 needs intermediary names at runtime. 26.4.1 ships with official names.
+def remap = plugins.hasPlugin("net.fabricmc.fabric-loom-remap")
+def implement = remap ? "modImplementation" : "implementation"
+dependencies {
+    minecraft "com.mojang:minecraft:$gameVersion"
+    if (remap) mappings loom.officialMojangMappings()
+    add(implement, "net.fabricmc:fabric-loader:0.20.1")
+    ["fabric-api-base", "fabric-lifecycle-events-v1", "fabric-networking-api-v1"].each { module ->
+        add(implement, include(fabricApi.module(module, fabricApiVersion)))
+    }
+}
+
+sourceSets.main.resources.srcDir "$rootDir/../loader/fabric-modern/resources"
+processResources {
+    inputs.properties(version: project.version, minecraft: gameVersion, java: javaRelease)
+    filesMatching("fabric.mod.json") { expand(inputs.properties) }
+}

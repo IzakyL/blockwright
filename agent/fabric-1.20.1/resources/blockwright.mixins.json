@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.blockwright.agent.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": ["MinecraftServerTickMixin", "ServerLevelTickMixin"],
+  "client": [
+    "CameraMixin",
+    "EntityRendererMixin",
+    "FogRendererMixin",
+    "FontMixin",
+    "GameRendererMixin",
+    "GLXMixin",
+    "GuiGraphicsMixin",
+    "InputConstantsMixin",
+    "ItemRendererMixin",
+    "LevelRendererMixin",
+    "LevelViewMixin",
+    "LibraryMixin",
+    "MinecraftFrameMixin",
+    "MouseDispatchMixin",
+    "RenderSystemMixin",
+    "RenderTypeMixin",
+    "ToastComponentMixin",
+    "WindowMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

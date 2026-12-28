@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "blockwright",
+  "name": "Blockwright Agent",
+  "version": "${version}",
+  "entrypoints": { "main": ["dev.blockwright.agent.BlockwrightMod"] },
+  "mixins": ["blockwright.mixins.json", "blockwright.access.mixins.json"],
+  "depends": {
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabricloader": ">=0.20.1",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-networking-api-v1": "*"
+  }
+}

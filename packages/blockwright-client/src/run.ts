@@ -6,7 +6,7 @@ export type TaskThread = "server" | "client" | "worker";
 /**
  * JSON encoding limits the agent applies to every JSON output of a task; each field it
  * omits keeps the agent's default; a value outside its range (below) fails the run `invalid`. See "Encoding" in
- * neoforge-agent/API.md for the markers a cut leaves.
+ * agent/API.md for the markers a cut leaves.
  */
 export interface TaskLimits {
   /** Nodes encoded per output before the rest becomes `{"$truncated": true}`; default 100000 (1..10000000). */
@@ -22,7 +22,7 @@ export interface TaskLimits {
   maxString?: number;
 }
 
-/** A unit of Java source sent into the game; see "Task shape" in neoforge-agent/API.md. */
+/** A unit of Java source sent into the game; see "Task shape" in agent/API.md. */
 export interface TaskSpec {
   /** Java source of `public final class Task { public static Object run(dev.blockwright.api.Context ctx) }`. */
   source: string;

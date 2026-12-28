@@ -17,8 +17,7 @@ import {
   reflect,
   screen,
 } from "@izakyl/blockwright-minecraft";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * The @izakyl/blockwright-minecraft client area in a real game: keys, text, the mouse on real screens, vanilla
@@ -26,8 +25,14 @@ import { fileURLToPath } from "node:url";
  * the free camera and clean view, client state reads, and evidence.observe.
  */
 
-const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const OFFSCREEN = path.join(LIVE_DIR, "blockwright-offscreen.toml");
+const options = visualGameOptions();
+const { version } = liveTarget();
+const splitHud = version === "26.4.1";
+const screenPath = splitHud ? "getInstance().gui.screen()" : "getInstance().screen";
+const hiddenPath = splitHud ? "gui.hud.isHidden()" : "options.hideGui";
+const modern = version === "1.21.11" || version.startsWith("26.");
+const prefix = process.env.BW_PLATFORM ? process.env.BW_PLATFORM + "-mc-client"
+  : options.loader === "forge" ? "forge-mc-client" : "mc-client";
 
 const GLFW_KEY_ENTER = 257;
 const GLFW_KEY_BACKSPACE = 259;
@@ -55,7 +60,7 @@ const SETUP = defineTask<{ gameMode: string; items?: Array<{ slot: number; id: s
   source: javaTask({
     imports: [
       "net.minecraft.server.level.ServerPlayer", "net.minecraft.world.level.GameType", "net.minecraft.world.item.ItemStack",
-      "net.minecraft.core.registries.BuiltInRegistries", "net.minecraft.resources.ResourceLocation",
+      "blockwright.minecraft.core.Registered", "net.minecraft.world.item.Item",
     ],
     body: `Args args = Args.of(ctx);
 var player = (ServerPlayer) Levels.player(ctx, null);
@@ -64,12 +69,12 @@ if (args.flag("clear", false)) player.getInventory().clearContent();
 var items = args.list("items");
 for (int i = 0; items != null && i < items.size(); i++) {
     Args item = Args.of(items.get(i), "items[" + i + "]");
-    var stack = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item.string("id"))), (int) item.integer("count"));
+    var stack = new ItemStack((Item) Registered.of(Item.class, item.string("id")), (int) item.integer("count"));
     player.getInventory().setItem((int) item.integer("slot"), stack);
 }
-player.getInventory().selected = 0;
+player.getInventory().${modern ? "setSelectedSlot(0)" : "selected = 0"};
 player.inventoryMenu.broadcastChanges();
-player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
+player.connection.send(new net.minecraft.network.protocol.game.${modern ? "ClientboundSetHeldSlotPacket" : "ClientboundSetCarriedItemPacket"}(0));
 return Sync.stamp(true);`,
   }),
 });
@@ -80,7 +85,7 @@ const SET_BLOCK = defineTask<{ pos: BlockPos; state: string }, boolean>({
   source: javaTask({
     imports: ["net.minecraft.commands.arguments.blocks.BlockStateParser", "net.minecraft.core.registries.BuiltInRegistries"],
     body: `Args args = Args.of(ctx);
-var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), args.string("state"), false).blockState();
+var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK${modern ? "" : ".asLookup()"}, args.string("state"), false).blockState();
 ctx.server().overworld().setBlock(args.blockPos("pos"), state, 3);
 return Sync.stamp(true);`,
   }),
@@ -97,7 +102,7 @@ const ACTION_BAR = defineTask<{ text: string }, boolean>({
   side: "server",
   source: javaTask({
     imports: ["net.minecraft.network.chat.Component"],
-    body: `Levels.player(ctx, null).displayClientMessage(Component.literal(Args.of(ctx).string("text")), true);
+    body: `((net.minecraft.server.level.ServerPlayer) Levels.player(ctx, null)).sendSystemMessage(Component.literal(Args.of(ctx).string("text")), true);
 return Sync.stamp(true);`,
   }),
 });
@@ -106,9 +111,9 @@ const SUMMON_MINECART = defineTask<{ pos: { x: number; y: number; z: number } },
   name: "test.summonMinecart",
   side: "server",
   source: javaTask({
-    imports: ["net.minecraft.world.entity.EntityType"],
+    imports: [splitHud ? "net.minecraft.world.entity.EntityTypes" : "net.minecraft.world.entity.EntityType"],
     body: `var level = ctx.server().overworld();
-var cart = EntityType.MINECART.create(level);
+var cart = ${splitHud ? "EntityTypes" : "EntityType"}.MINECART.create(level${modern ? ", net.minecraft.world.entity.EntitySpawnReason.COMMAND" : ""});
 var pos = Args.of(ctx).vec3("pos");
 cart.setPos(pos.x, pos.y, pos.z);
 level.addFreshEntity(cart);
@@ -135,10 +140,9 @@ test.describe("minecraft client area on an offscreen pair", () => {
   test.beforeAll(async () => {
     test.setTimeout(900_000);
     mc = await launchGame({
-      cwd: LIVE_DIR,
-      config: OFFSCREEN,
-      server: { trace: "test-results/mc-client-server.ndjson", instance: "mc-client-s" },
-      client: { trace: "test-results/mc-client-client.ndjson", instance: "mc-client-c" },
+      ...options,
+      server: { ...options.server, trace: `test-results/${prefix}-server.ndjson`, instance: `${prefix}-s` },
+      client: { ...options.client, trace: `test-results/${prefix}-client.ndjson`, instance: `${prefix}-c` },
     });
     await mc.server.run(SETUP, { gameMode: "survival", clear: true });
     const serverPlayer = await mc.server.run(SERVER_PLAYER);
@@ -179,7 +183,7 @@ test.describe("minecraft client area on an offscreen pair", () => {
   test("keys: a keybind tap opens the inventory; slots are clicked through the mouse; ESC dismisses", async () => {
     await mc.server.run(SETUP, { gameMode: "survival", clear: true, items: [{ slot: 0, id: "minecraft:diamond", count: 5 }] });
     const tap = await input.key(mc.client, { keybind: "key.inventory" });
-    expect(tap).toMatchObject({ mapping: "key.inventory", keyType: "keysym", tap: true });
+    expect(tap).toMatchObject({ mapping: "key.inventory", keyType: splitHud ? "keyboard" : "keysym", tap: true });
 
     const opened = await screen.waitFor(mc.client, "InventoryScreen", { timeoutMs: 5_000 });
     expect(opened).toMatchObject({ container: true, menu: expect.stringMatching(/InventoryMenu$/) });
@@ -259,13 +263,13 @@ test.describe("minecraft client area on an offscreen pair", () => {
     const moved = await input.move(mc.client, { x: back.x + back.width / 2, y: back.y + back.height / 2 });
     expect(moved.cursor.x).toBeCloseTo(back.x + back.width / 2, 0);
     const screenHandle = (await reflect.query(mc.client, {
-      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().screen" },
+      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: screenPath },
       select: {},
       handles: true,
     })).tree!.handle!;
     const mismatch = await input.button(mc.client, {
       action: "press",
-      hovered: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().screen" }, within: [back.handle!] },
+      hovered: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: screenPath }, within: [back.handle!] },
     }).catch((error) => error);
     expect(isMinecraftError(mismatch, "hover-mismatch")).toBe(true);
     expect(mismatch.detail.hovered.class).toMatch(/PauseScreen$/);
@@ -308,7 +312,7 @@ test.describe("minecraft client area on an offscreen pair", () => {
     await input.move(mc.client, { x: 1, y: 1 });
     const sent = await input.button(mc.client, {
       action: "press",
-      hovered: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().screen" }, within: [screenHandle] },
+      hovered: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: screenPath }, within: [screenHandle] },
       observe: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance()" }, select: { windowActive: "isWindowActive()" } },
     });
     expect(sent.dispatch).toMatchObject({ screenBranch: true, preCanceled: false, screenHandled: false });
@@ -432,8 +436,8 @@ test.describe("minecraft client area on an offscreen pair", () => {
     const clean = await camera.clean(mc.client, true);
     expect(clean).toMatchObject({ clean: true, was: false });
     const hidden = await reflect.query(mc.client, {
-      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().options" },
-      select: { hideGui: "hideGui", bob: "bobView().get()" },
+      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance()" },
+      select: { hideGui: hiddenPath, bob: "options.bobView().get()" },
     });
     expect(hidden.tree?.values).toMatchObject({ hideGui: true, bob: false });
     expect((await camera.state(mc.client)).clean).toBe(true);
@@ -445,8 +449,8 @@ test.describe("minecraft client area on an offscreen pair", () => {
     expect(back).toMatchObject({ mode: "player", clean: false, camera: { detached: false } });
     expect(back.fov).not.toBe(50);
     expect((await reflect.query(mc.client, {
-      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().options" },
-      select: { hideGui: "hideGui" },
+      root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance()" },
+      select: { hideGui: hiddenPath },
     })).tree?.values?.hideGui).toBe(false);
 
     const look = await player.place(mc.client, { yaw: 90, pitch: 20 });
@@ -459,7 +463,7 @@ test.describe("minecraft client area on an offscreen pair", () => {
     const observation = await evidence.observe(mc.client, {
       messages: 3,
       nearby: { radius: 32 },
-      queries: { guiTicks: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: "getInstance().gui" }, select: { ticks: "getGuiTicks()" } } },
+      queries: { guiTicks: { root: { kind: "static", className: "net.minecraft.client.Minecraft", path: splitHud ? "getInstance().gui.hud" : "getInstance().gui" }, select: { ticks: "getGuiTicks()" } } },
       server: mc.server,
     });
     expect(observation.errors).toEqual([]);

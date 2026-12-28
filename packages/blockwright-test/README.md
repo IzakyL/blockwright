@@ -7,8 +7,10 @@ npm install @izakyl/blockwright-test
 ```
 
 Released baseline: Linux x64, Node >=22.14, ESM. The initial native release targets Ubuntu 24.04
-(glibc 2.39, OpenSSL 3). Game launches need a Java 21 JDK and client graphics libraries.
-Minecraft 1.21.1 / NeoForge 21.1.233 is the supported game pair.
+(glibc 2.39, OpenSSL 3). NeoForge launches need a Java 21 JDK and client graphics libraries.
+Minecraft 1.21.1 / NeoForge 21.1.233 is the default pair. The packages also
+include Linux previews for Forge 1.20.1, Fabric 1.20.1, 1.21.1, 1.21.11 and 26.4.1, and NeoForge 26.1.2. Clients
+on Linux run offscreen and need no display server.
 The published client dependency includes the driver and agents; Rust and Gradle
 are not required by package consumers.
 

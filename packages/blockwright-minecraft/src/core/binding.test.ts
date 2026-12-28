@@ -30,12 +30,21 @@ const ECHO = defineTask<{ n: number }, number>({
 });
 
 test("the java directory is found from the built package and holds the core modules", () => {
-  assert.ok(existsSync(join(JAVA_ROOT, "blockwright/minecraft/core/Wait.java")), JAVA_ROOT);
+  assert.ok(existsSync(join(JAVA_ROOT, "common/blockwright/minecraft/core/Wait.java")), JAVA_ROOT);
   const core = CORE.spec();
   assert.equal(core.name, "blockwright.minecraft.core");
   assert.ok(Object.keys(core.sources).includes("blockwright/minecraft/core/Reflection.java"));
   assert.ok(!Object.keys(core.sources).some((path) => path.includes("/core/client/")), "the client part is its own module");
-  assert.deepEqual(Object.keys(CORE_CLIENT.spec().sources), ["ClientGame", "HeldKeys", "Settle", "View"].map((name) => `blockwright/minecraft/core/client/${name}.java`));
+  assert.deepEqual(Object.keys(CORE_CLIENT.spec().sources), ["ClientDisplay", "ClientGame", "HeldKeys", "InputCodes", "NativeInput", "Settle", "View"].map((name) => `blockwright/minecraft/core/client/${name}.java`));
+});
+
+test("modern client input modules select SDL only on 26.4.1 and keep GLFW on earlier builds", () => {
+  const path = "blockwright/minecraft/core/client/NativeInput.java";
+  const modern = CORE_CLIENT.spec("fabric", "26.4.1").sources;
+  assert.match(modern[path]!, /org\.lwjgl\.sdl\.SDLMouse/);
+  assert.doesNotMatch(Object.values(modern).join("\n"), /org\.lwjgl\.glfw/);
+  assert.match(CORE_CLIENT.spec("fabric", "1.21.11").sources[path]!, /org\.lwjgl\.glfw/);
+  assert.match(CORE_CLIENT.spec("neoforge", "26.1.2").sources[path]!, /org\.lwjgl\.glfw/);
 });
 
 test("load order puts requirements first, dedupes, and refuses client modules on servers", () => {
@@ -142,4 +151,72 @@ test("unstamp leaves plain answers alone", () => {
   assert.deepEqual(unstamp({ a: 1 }), { value: { a: 1 } });
   assert.deepEqual(unstamp(null), { value: null });
   assert.deepEqual(unstamp({ value: [1], $sync: { serverId: "x", epoch: 1 } }), { value: [1], mark: { serverId: "x", epoch: 1 } });
+});
+
+test("Forge uses its own adapters while sharing prefab tasks with NeoForge", () => {
+  const world = defineModule("blockwright.minecraft.world");
+  const forge = world.spec("forge");
+  const neo = world.spec();
+  const adapter = "blockwright/minecraft/world/ServerAccess.java";
+  const task = "blockwright/minecraft/world/Commands.java";
+  assert.match(forge.sources[adapter]!, /LegacyTicks/);
+  assert.match(neo.sources[adapter]!, /ServerTickRateManager/);
+  assert.equal(forge.sources[task], neo.sources[task]);
+  assert.equal(world.spec("neoforge"), neo);
+  assert.equal(world.spec("forge"), forge);
+  for (const module of [CORE, CORE_CLIENT, world, defineModule("blockwright.minecraft.client")]) {
+    for (const source of Object.values(module.spec("forge").sources)) {
+      assert.doesNotMatch(source, /import net\.neoforged\./);
+    }
+  }
+});
+
+test("a Forge instance requests Forge sources for the entire module graph", async () => {
+  const server = Object.assign(new FakeInstance("server"), { loader: "forge" as const });
+  const world = defineModule("blockwright.minecraft.world", { requires: [CORE] });
+  let loaded = false;
+  server.ensureModules = async (modules) => {
+    assert.deepEqual(modules, [CORE.spec("forge"), world.spec("forge")]);
+    loaded = true;
+    return { loaded: modules.map((module) => module.name), skipped: [] };
+  };
+  await minecraft.server(server).ensure(world);
+  assert.equal(loaded, true);
+});
+
+test("Fabric prefabs follow the resolved version and isolate loader-specific sources", async () => {
+  const world = defineModule("blockwright.minecraft.world");
+  const adapter = "blockwright/minecraft/world/ServerAccess.java";
+  assert.throws(() => world.spec("fabric"), /Minecraft version/);
+  for (const version of ["1.20.1", "1.21.1"]) {
+    const server = Object.assign(new FakeInstance("server"), { loader: "fabric" as const, minecraftVersion: version });
+    server.ensureModules = async (modules) => {
+      assert.deepEqual(modules, [CORE.spec("fabric", version), world.spec("fabric", version)]);
+      return { loaded: modules.map(module => module.name), skipped: [] };
+    };
+    await minecraft.server(server).ensure(world);
+    const spec = world.spec("fabric", version);
+    assert.equal(world.spec("fabric", version), spec);
+    assert.match(spec.sources[adapter]!, version === "1.20.1" ? /LegacyTicks/ : /ServerTickRateManager/);
+    for (const module of [CORE, CORE_CLIENT, world, defineModule("blockwright.minecraft.client")]) {
+      for (const source of Object.values(module.spec("fabric", version).sources)) {
+        assert.doesNotMatch(source, /import net\.(?:neoforged|minecraftforge)\./);
+      }
+    }
+  }
+});
+
+test("modern loader and version overlays are isolated even with nested packages", () => {
+  const baseline = CORE.spec();
+  const modern = CORE.spec("neoforge", "26.1.2");
+  assert.notEqual(modern, baseline);
+  assert.equal(CORE.spec("neoforge", "1.21.1"), baseline);
+  for (const version of ["1.21.11", "26.4.1"]) {
+    const fabric = CORE.spec("fabric", version);
+    assert.notEqual(fabric, modern);
+    for (const source of Object.values(fabric.sources)) {
+      assert.doesNotMatch(source, /import net\.(?:neoforged|minecraftforge)\./);
+    }
+    assert.notEqual(CORE_CLIENT.spec("fabric", version), CORE_CLIENT.spec());
+  }
 });

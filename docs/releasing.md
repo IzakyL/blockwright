@@ -15,10 +15,12 @@ npm run build:native
 
 Each machine produces `release/native/<platform>/` with an executable, license
 inventory and hashed manifest. Build the shared Java artifacts once on the
-canonical Linux builder:
+canonical Linux builder with JDK 17 available to Gradle for the 1.20.1 agents and
+`JAVA25_HOME` set to JDK 25 for the newer ones. Keep `JAVA_HOME` on JDK 21.
+Releases need `--all`; without it the packages lack the Fabric and NeoForge 26.1.2 agents.
 
 ```sh
-npm run build:agents
+npm run build:agents -- --all
 ```
 
 Windows native builds append `-C target-feature=+crt-static` while retaining

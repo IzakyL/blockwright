@@ -1,0 +1,52 @@
+{
+  "platforms": {
+    "neoforge-1.21.1": ["common", "minecraft/legacy", "minecraft/1.21.1", "loader/neoforge", "neoforge-1.21.1"],
+    "neoforge-26.1.2": ["common", "minecraft/modern", "minecraft/26", "minecraft/26.1.2", "loader/neoforge", "neoforge-26.1.2"],
+    "forge-1.20.1": ["common", "minecraft/legacy", "minecraft/1.20.1", "loader/forge"],
+    "fabric-1.20.1": ["common", "minecraft/legacy", "minecraft/1.20.1", "loader/fabric", "fabric-1.20.1"],
+    "fabric-1.21.1": ["common", "minecraft/legacy", "minecraft/1.21.1", "loader/fabric", "fabric-1.21.1"],
+    "fabric-1.21.11": ["common", "minecraft/modern", "minecraft/1.21.11", "loader/fabric", "loader/fabric-modern", "fabric-1.21.11"],
+    "fabric-26.4.1": ["common", "minecraft/modern", "minecraft/26", "minecraft/26.4.1", "loader/fabric", "loader/fabric-modern", "fabric-26.4.1"]
+  },
+  "overrides": {
+    "loader/fabric-modern": [
+      "dev/blockwright/agent/mixin/MouseDispatchMixin.java"
+    ],
+    "minecraft/1.20.1": [
+      "dev/blockwright/agent/ClientConnection.java"
+    ],
+    "minecraft/26.4.1": [
+      "dev/blockwright/agent/ClientAutoConnect.java",
+      "dev/blockwright/agent/ClientConnection.java",
+      "dev/blockwright/agent/ClientOffscreen.java",
+      "dev/blockwright/agent/mixin/InputConstantsMixin.java",
+      "dev/blockwright/agent/mixin/LevelRendererMixin.java",
+      "dev/blockwright/agent/mixin/RenderTypeMixin.java",
+      "dev/blockwright/agent/mixin/ShapeRendererMixin.java",
+      "dev/blockwright/api/access/GuiAccessor.java"
+    ],
+    "fabric-1.21.11": [
+      "dev/blockwright/agent/ClientFrames.java"
+    ],
+    "fabric-26.4.1": [
+      "dev/blockwright/agent/ClientFrames.java",
+      "dev/blockwright/agent/mixin/MinecraftFrameMixin.java"
+    ]
+  },
+  "omits": {
+    "neoforge-26.1.2": [
+      "dev/blockwright/agent/mixin/RenderSystemMixin.java"
+    ],
+    "forge-1.20.1": [
+      "dev/blockwright/agent/mixin/ServerTickRateManagerMixin.java"
+    ],
+    "fabric-1.20.1": [
+      "dev/blockwright/agent/mixin/ServerTickRateManagerMixin.java"
+    ],
+    "fabric-26.4.1": [
+      "dev/blockwright/agent/ClientExit.java",
+      "dev/blockwright/agent/mixin/GLXMixin.java",
+      "dev/blockwright/agent/mixin/RenderSystemMixin.java"
+    ]
+  }
+}

@@ -36,11 +36,11 @@ Ubuntu 24.04 最终九项真实游戏场景全部符合预期（8 正常 pass + 
 | [driver.ts](../packages/blockwright-client/src/driver.ts) | `close()` 对驱动发送 SIGTERM | Windows 正常关闭必须改用可协作的退出路径 |
 | [store/mod.rs](../crates/blockwright/src/store/mod.rs) 与 [store/cache.rs](../crates/blockwright/src/store/cache.rs) | flock、Unix 权限、inode 比较、只读硬链接 | 文件锁与文件放置策略需要适配 |
 | [engine/launch.rs](../crates/blockwright/src/engine/launch.rs) | 已有 `win_args.txt` 分支 | 服务端参数选择可以复用 |
-| [ServerPort.java](../neoforge-agent/src/main/java/dev/blockwright/agent/ServerPort.java) | 游戏实际绑定端口 0 后发布端口文件 | 端口分配无需重新实现；需验证端口文件替换 |
+| [ServerPort.java](../agent/common/java/dev/blockwright/agent/ServerPort.java) | 游戏实际绑定端口 0 后发布端口文件 | 端口分配无需重新实现；需验证端口文件替换 |
 | [managed_client.rs](../crates/blockwright/src/engine/managed_client.rs) | Linux OS 规则、`natives-linux`、写死部分 classpath 分隔符 | Windows 库选择与 JVM 参数需要修正 |
-| [ClientOffscreen.java](../neoforge-agent/src/main/java/dev/blockwright/agent/ClientOffscreen.java) | GLFW Null 平台和 Linux EGL 动态加载 | Windows 图形后端为最大技术风险 |
-| [ClientExit.java](../neoforge-agent/src/main/java/dev/blockwright/agent/ClientExit.java) | 使用 Linux 动态加载器与 libc 的 `_exit` | NVIDIA EGL 退出补丁只能进入 Linux 后端 |
-| [SnippetClasspath.java](../neoforge-agent/src/main/java/dev/blockwright/agent/SnippetClasspath.java) | 手工剥离 file URI 等前缀 | 需要覆盖盘符、编码和 UNC 路径 |
+| [ClientOffscreen.java](../agent/common/java/dev/blockwright/agent/ClientOffscreen.java) | GLFW Null 平台和 Linux EGL 动态加载 | Windows 图形后端为最大技术风险 |
+| [ClientExit.java](../agent/common/java/dev/blockwright/agent/ClientExit.java) | 使用 Linux 动态加载器与 libc 的 `_exit` | NVIDIA EGL 退出补丁只能进入 Linux 后端 |
+| [SnippetClasspath.java](../agent/common/java/dev/blockwright/agent/SnippetClasspath.java) | 手工剥离 file URI 等前缀 | 需要覆盖盘符、编码和 UNC 路径 |
 | [release-lib.mjs](../scripts/release-lib.mjs)、[pack-check.mjs](../scripts/pack-check.mjs) | 平台相关路径参与哈希，按斜杠拆归档名，直接执行 npm 与 bin 脚本 | 需要跨平台路径、命令调用和打包验证 |
 | [Playwright fixture](../packages/blockwright-test/src/index.ts) 与 [MCP session](../packages/blockwright-mcp/src/session.ts) | 主要工作流同时启动客户端与服务端 | 服务端阶段只算内部里程碑 |
 

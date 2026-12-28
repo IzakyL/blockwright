@@ -34,8 +34,17 @@ export function run(command, args = [], options = {}) {
   return execFileSync(command === 'node' ? process.execPath : command, args, { cwd: root, stdio: 'inherit', windowsHide: true, ...options });
 }
 export function gradle(project, args) {
-  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
-  return run(java, ['-Dorg.gradle.appname=gradlew', '-classpath', join(root, project, 'gradle/wrapper/gradle-wrapper.jar'),
+  // Platforms on the same Gradle version share one wrapper.
+  const wrapper = {
+    'agent/forge-1.20.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.20.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.21.1': 'agent/neoforge-1.21.1',
+    'agent/fabric-1.21.11': 'agent/fabric-26.4.1',
+  }[project] ?? project;
+  const modern = ['agent/neoforge-26.1.2', 'agent/fabric-1.21.11', 'agent/fabric-26.4.1'].includes(project);
+  const home = modern ? process.env.JAVA25_HOME ?? process.env.JAVA_HOME_25_X64 ?? process.env.JAVA_HOME : process.env.JAVA_HOME;
+  const java = home ? join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
+  return run(java, ['-Dorg.gradle.appname=gradlew', '-classpath', join(root, wrapper, 'gradle/wrapper/gradle-wrapper.jar'),
     'org.gradle.wrapper.GradleWrapperMain', '-p', join(root, project), ...args]);
 }
 export function walk(dir) {
@@ -48,7 +57,8 @@ export const sha256 = path => createHash('sha256').update(readFileSync(path)).di
 /** Portable path identities and LF text; binary inputs are always hashed byte-for-byte. */
 export function hashSources(base, files) {
   const hash = createHash('sha256');
-  const textExtensions = new Set(['.rs', '.java', '.gradle', '.kts', '.toml', '.lock', '.properties', '.md', '.mjs', '.js', '.ts', '.json', '.sh', '.bat', '.yml', '.yaml', '.xml', '.txt']);
+  const textExtensions = new Set(['.rs', '.java', '.gradle', '.kts', '.toml', '.lock', '.properties', '.md', '.mjs', '.js', '.ts', '.json', '.sh', '.bat', '.yml', '.yaml', '.xml', '.txt',
+    '.accesswidener', '.cfg', '.mcmeta']);
   for (const file of [...files].sort((a, b) => slashPath(relative(base, a)) < slashPath(relative(base, b)) ? -1 : 1)) {
     const bytes = readFileSync(file);
     hash.update(slashPath(relative(base, file)));
@@ -69,7 +79,7 @@ export function nativeSourceHash() {
       else files.push(child);
     }
   };
-  for (const dir of ['crates', 'neoforge-agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
+  for (const dir of ['crates', 'agent', 'coverage-report', 'packages/blockwright-client/scripts']) visit(join(root, dir));
   for (const file of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.gitattributes', 'scripts/release-lib.mjs', 'scripts/artifact-lib.mjs', 'scripts/build-native.mjs', 'scripts/build-agents.mjs', 'scripts/build-release.mjs', 'scripts/third-party.mjs']) files.push(join(root, file));
   return hashSources(root, files);
 }
@@ -86,7 +96,7 @@ export function checkVersions() {
   }
   for (const [file, pattern] of [
     ['crates/blockwright/Cargo.toml', /^version = "([^"]+)"/m],
-    ['neoforge-agent/gradle.properties', /^mod_version=(.+)$/m],
+    ['agent/agent.properties', /^mod_version=(.+)$/m],
     ['coverage-report/gradle.properties', /^version=(.+)$/m],
   ]) {
     if (readFileSync(join(root, file), 'utf8').match(pattern)?.[1] !== version) throw new Error(`${file}: version must be ${version}`);

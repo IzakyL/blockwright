@@ -9,25 +9,32 @@ and other OS/CPU combinations remain outside the supported release matrix.
 
 Use Node >=22.14 (CI exercises Node 22 and the pinned Node 24 build version),
 a Java 21 **JDK**, and a working OpenGL/EGL implementation for client launches.
-The supported game pair is Minecraft 1.21.1 + NeoForge 21.1.233. Other NeoForge
+The default game pair is Minecraft 1.21.1 + NeoForge 21.1.233. Other NeoForge
 versions are not covered by the release checks despite the agent's loader range.
+
+The experimental Minecraft 1.20.1 + Forge 47.4.10 target runs on a **JDK 17**.
+Both JDK 17 and 21 are needed to build all agents.
+
+On Linux every client runs offscreen, without an X or Wayland server. Games on GLFW
+use its Null platform and a context on an EGL device. Minecraft 26.4.1 uses SDL's
+offscreen driver and Vulkan, and its frames are captured but never presented.
 
 On Ubuntu 24.04, the following covers the build and software-rendering test setup:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential pkg-config libssl-dev openjdk-21-jdk \
+sudo apt-get install -y build-essential pkg-config libssl-dev openjdk-21-jdk openjdk-17-jdk \
   libegl1 libgl1 libgl1-mesa-dri libx11-6 libxrandr2 libxcursor1 libxi6 \
   libxinerama1 libxxf86vm1 libasound2t64 ffmpeg
 ```
 
 Build tools and libssl-dev are only needed by contributors. FFmpeg is required
-for video/audio encoding, not basic world control. `device = "software"` selects
-software offscreen rendering; `device = "auto"` allows automatic device selection.
-Headless clients still need the native graphics and audio libraries.
+for video and audio encoding. On Linux, `device = "software"` selects software
+rendering. On Minecraft 26.4.1 that needs a Mesa Vulkan driver (lavapipe). `device = "auto"` allows automatic
+device selection. Headless clients still need the native graphics and audio libraries.
 
 `java` is resolved from PATH. Check `java -version` and `javac -version`; both must
-be Java 21. Set `[neoforge.java] runtime` when multiple installations exist.
+match the target JDK. Set `[neoforge.java] runtime` or `[forge.java] runtime` when multiple installations exist.
 
 Use a UTF-8 locale for Linux paths containing non-ASCII characters. Minimal
 containers may default to `C`, under which Java/Javac can reject a Unicode path.
@@ -42,7 +49,7 @@ UTF-8 locale exists in the environment where the JDK runs.
 
 Reserve several GB of disk space for game assets, dependencies and temporary worlds.
 The first launch downloads assets and can take several minutes. Build and runtime
-HTTP access must reach Maven Central, NeoForge, Mojang and configured mod URLs.
+HTTP access must reach Maven Central, the selected loader’s Maven repository, Mojang and configured mod URLs.
 
 The `live/` configs explicitly accept the EULA for repository integration tests.
 Read the Minecraft EULA before choosing to execute them. User-facing examples
@@ -50,10 +57,10 @@ leave acceptance disabled until the user opts in.
 
 The manual **Live game smoke** workflow runs on Ubuntu 24.04 after explicit EULA
 acceptance. It runs `coverage.spec.ts`, `lifecycle.spec.ts`, `offscreen.spec.ts`
-and `test-fixtures.spec.ts` with one worker and a 60-minute job budget. Line and
-JSON reporters preserve `test-results/linux-report.json`; the artifact upload
-runs even when a test fails. This describes the workflow configuration, not a
-completed GitHub run.
+and `test-fixtures.spec.ts` on NeoForge. The [Forge suites](../CONTRIBUTING.md#forge-live-checks)
+run with JDK 17. Both runs use one worker and share the 60-minute job
+budget. The upload step preserves `test-results/linux-report.json`,
+`test-results/forge-report.json` and evidence from both runs, even after a failure.
 
 ## Windows development candidate
 

@@ -19,6 +19,8 @@ export function terminalReason(event: TraceEvent): string | undefined {
     case "process.exit":
       return `process was stopped (code=${data.code ?? "null"}, signal=${data.signal ?? "null"})`;
 
+    case "fabric.jvm_shutdown":
+    case "forge.jvm_shutdown":
     case "neoforge.jvm_shutdown":
       return "JVM entered shutdown";
     default:

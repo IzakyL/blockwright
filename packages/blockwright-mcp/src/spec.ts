@@ -1,4 +1,4 @@
-import type { InstanceRole } from "@izakyl/blockwright-client";
+import type { GameLoader, InstanceRole } from "@izakyl/blockwright-client";
 import type { CameraPose } from "@izakyl/blockwright-minecraft";
 import type { UiCodegen } from "@izakyl/blockwright-ui";
 
@@ -36,6 +36,7 @@ export type RecordedStep =
 export interface SpecInput {
   name: string;
   config?: string;
+  loader?: GameLoader;
   steps: RecordedStep[];
 }
 
@@ -173,6 +174,7 @@ export function renderSpec(input: SpecInput): string {
   }
 
   const options: Record<string, unknown> = {};
+  if (input.loader !== undefined) options.loader = input.loader;
   if (input.config !== undefined) options.config = input.config;
 
   const lines: string[] = [`import { createGameTest } from ${JSON.stringify(TEST)};`];

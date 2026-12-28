@@ -15,3 +15,11 @@ alongside the native bundle. Upstream notices, where present, are preserved unde
 License text sources: JaCoCo's `LICENSE.md` at v0.8.13, Eclipse's EPL-2.0 text,
 ASM's `LICENSE.txt` at ASM_9_8, and Gson's `LICENSE` at gson-parent-2.10.1.
 Update this inventory and the texts when changing Java dependencies.
+
+## Fabric agent dependencies
+
+Optional Fabric agents bundle Fabric API Base, Lifecycle Events v1 and Networking API v1
+as nested JARs under `META-INF/jars`. Each retains its Apache-2.0 license and module
+version. The source releases are available from [Fabric API](https://github.com/FabricMC/fabric).
+The builds select Fabric API 0.92.6+1.20.1, 0.116.7+1.21.1, 0.141.7+1.21.11 and
+0.170.0+26.4.1 respectively.

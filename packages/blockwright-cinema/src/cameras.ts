@@ -45,7 +45,7 @@ export interface LaunchedCameras {
  */
 export async function launchCameras(driver: BlockwrightDriver, specs: readonly FilmCameraSpec[]): Promise<LaunchedCameras> {
   const settled = await Promise.allSettled(specs.map(async (spec): Promise<FilmCamera> => {
-    const instance = await driver.launchNeoForge("client", spec.launch);
+    const instance = await driver.launch("client", spec.launch);
     try {
       await instance.waitForReady({ timeoutMs: spec.readyTimeoutMs ?? 300_000 });
     } catch (error) {

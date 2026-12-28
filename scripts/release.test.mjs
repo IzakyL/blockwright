@@ -64,6 +64,11 @@ test('source hashes normalize text line endings and root paths, but preserve bin
     put(join(first, 'build.gradle'), 'plugins {\n}\n');
     put(join(second, 'build.gradle'), 'plugins {\r\n}\r\n');
     assert.equal(hashSources(first, [join(first, 'build.gradle')]), hashSources(second, [join(second, 'build.gradle')]));
+    for (const name of ['blockwright.accesswidener', 'accesstransformer.cfg', 'pack.mcmeta']) {
+      put(join(first, name), 'one\ntwo\n');
+      put(join(second, name), 'one\r\ntwo\r\n');
+      assert.equal(hashSources(first, [join(first, name)]), hashSources(second, [join(second, name)]));
+    }
     put(join(first, 'binary.jar'), Buffer.from([13, 10]));
     put(join(second, 'binary.jar'), Buffer.from([10]));
     assert.notEqual(hashSources(first, [join(first, 'binary.jar')]), hashSources(second, [join(second, 'binary.jar')]));
@@ -187,4 +192,13 @@ test('Windows-packed Linux drivers get tar mode 0755 with a valid checksum and u
     writeFileSync(path, gzipSync(Buffer.alloc(1024)));
     assert.throws(() => normalizeLinuxDriverMode(path), /exactly one regular Linux driver/);
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('optional game targets are versioned separately and unknown names cannot enter a bundle', () => {
+  const version = checkVersions();
+  const names = agentNames(version, ['fabric-1.20.1', 'fabric-1.21.11', 'neoforge26']);
+  assert.ok(names.includes(`blockwright-fabric-1.20.1-agent-${version}.jar`));
+  assert.ok(names.includes(`blockwright-fabric-1.21.11-agent-${version}.jar`));
+  assert.ok(names.includes(`blockwright-neoforge26-agent-${version}.jar`));
+  assert.throws(() => agentNames(version, ['../other']), /Unknown agent/);
 });

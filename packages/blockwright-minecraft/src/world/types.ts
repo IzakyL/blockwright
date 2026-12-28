@@ -1,5 +1,5 @@
 /**
- * The JSON shapes the world module's Java answers (java/blockwright/minecraft/world/). Keep the two in step.
+ * The JSON shapes the world module's Java answers (java/<layer>/blockwright/minecraft/world/). Keep the two in step.
  */
 import type { BlockPos, EntityJson, InventoryJson, PlayerJson } from "../core/index.js";
 

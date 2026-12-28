@@ -3,19 +3,28 @@ import { input, media, type MinecraftClient, screen, tick, world } from "@izakyl
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { LIVE_DIR, liveConfig } from "./helpers";
+import { LIVE_DIR, liveTarget, visualGameOptions } from "./helpers";
 
 /**
  * Every client is offscreen, picture and sound. A client launched with no display server (no DISPLAY, the
- * device passed as JVM properties, NeoForge's early window turned off) creates a GL 3.2+ context on the device
- * it reports, plays into an OpenAL loopback device instead of a sound card, renders real frames, takes input
+ * device passed as JVM properties, the loader's early window turned off) creates a GL 3.2+ context on the device
+ * it reports, or a headless Vulkan surface where the game uses SDL, plays into an OpenAL loopback device instead of a sound card, renders real frames, takes input
  * with window focus, records video that is not black, and joins as a real player; `device = "software"` lands
  * on a software rasterizer.
  */
 
-const test = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright-offscreen.toml") });
-const softwareTest = createGameTest({ cwd: LIVE_DIR, config: liveConfig("blockwright-offscreen-software.toml") });
-const OUT = path.join(LIVE_DIR, "test-results", "offscreen");
+// The clients inherit this environment. Nothing here may reach a display server.
+if (process.platform === "linux") {
+  delete process.env.DISPLAY;
+  delete process.env.WAYLAND_DISPLAY;
+}
+
+const test = createGameTest(visualGameOptions());
+const softwareTest = createGameTest(visualGameOptions("blockwright-offscreen-software.toml", "software"));
+const platform = process.env.BW_PLATFORM ?? (process.env.BW_FORGE_CONFIG ? "forge1201" : "neoforge1211");
+const OUT = path.join(LIVE_DIR, "test-results", "offscreen", platform);
+const sdl = platform === "fabric2641";
+const loader = platform === "neoforge1211" ? "neoforge" : liveTarget().loader;
 
 interface TraceEntry {
   name: string;
@@ -27,7 +36,7 @@ function traceEvents(tracePath: string): TraceEntry[] {
 }
 
 /** The agent's `client.offscreen.context` event: the device the GL context was created on. */
-function offscreenContext(tracePath: string): { device: string; vendor: string; gl: string; software: boolean; requested: string } | undefined {
+function offscreenContext(tracePath: string): { backend: string; platform: string; device: string; vendor: string; gl: string; software: boolean; requested: string } | undefined {
   return traceEvents(tracePath).find((entry) => entry.name === "client.offscreen.context")?.data?.data;
 }
 
@@ -57,7 +66,7 @@ async function measureFps(client: MinecraftClient): Promise<number> {
   return waited.ticks / (waited.elapsedMs / 1000);
 }
 
-test("a client with no display server renders, takes input, records and plays", async ({ server, client, game }, testInfo) => {
+test(`${platform}: a client with no display server renders, takes input, records and plays`, async ({ server, client, game }, testInfo) => {
   test.setTimeout(900_000);
   const report: Record<string, unknown> = {};
 
@@ -72,9 +81,11 @@ test("a client with no display server renders, takes input, records and plays", 
       .toContain("-Dblockwright.display.device=auto");
     expect(plan?.env?.ALSOFT_DRIVERS, "OpenAL-soft enumerates no real backend").toBe("null");
 
-    // There is no window system, so NeoForge's early window is always turned off.
-    const fml = readFileSync(path.join(game.instances.client.instanceDir, "config", "fml.toml"), "utf8");
-    expect(fml, "NeoForge's early window is off").toMatch(/earlyWindowControl = false/);
+    // There is no window system, so the loader's early window is always turned off.
+    if (loader !== "fabric") {
+      const fml = readFileSync(path.join(game.instances.client.instanceDir, "config", "fml.toml"), "utf8");
+      expect(fml, "the early window is off").toMatch(/earlyWindowControl = false/);
+    }
 
     const audioDevice = clientTrace.find((entry) => entry.name === "client.audio.device")?.data?.data;
     report.audio_device = audioDevice;
@@ -83,10 +94,14 @@ test("a client with no display server renders, takes input, records and plays", 
     const context = offscreenContext(game.instances.client.tracePath);
     report.context = context;
     expect(context, "the agent reports which device it created the context on").toBeTruthy();
-    const [major, minor] = glVersion(context!.gl);
-    expect(major > 3 || (major === 3 && minor >= 2), `the context must satisfy Minecraft's 3.2 core request, got ${context!.gl}`).toBe(true);
-    expect(typeof context!.device).toBe("string");
-    expect(typeof context!.software).toBe("boolean");
+    if (sdl) {
+      expect(context).toMatchObject({ backend: "sdl", platform: "offscreen" });
+    } else {
+      const [major, minor] = glVersion(context!.gl);
+      expect(major > 3 || (major === 3 && minor >= 2), `the context must satisfy Minecraft's 3.2 core request, got ${context!.gl}`).toBe(true);
+      expect(typeof context!.device).toBe("string");
+      expect(typeof context!.software).toBe("boolean");
+    }
 
     const shot = await media.screenshot(client, { path: path.join(OUT, "frame.png") });
     const pixels = { colors: media.distinctColors(shot), mean: meanBrightness(shot) };
@@ -138,7 +153,7 @@ test("a client with no display server renders, takes input, records and plays", 
 
 softwareTest.describe("Linux software rendering", () => {
 softwareTest.skip(process.platform === "win32", "Windows candidate requires a GPU; software/EGL is Linux-only");
-softwareTest("device = \"software\" renders on the software rasterizer, not on whatever auto picks", async ({ client, game }, testInfo) => {
+softwareTest(`${platform}: device = "software" renders on the software rasterizer, not on whatever auto picks`, async ({ client, game }, testInfo) => {
   softwareTest.setTimeout(900_000);
   const report: Record<string, unknown> = {};
 
@@ -146,10 +161,15 @@ softwareTest("device = \"software\" renders on the software rasterizer, not on w
     const context = offscreenContext(game.instances.client.tracePath);
     report.context = context;
     expect(context, "the agent reports the device it selected").toBeTruthy();
-    expect(context!.software, "device = \"software\" must land on a software rasterizer").toBe(true);
-    expect(context!.requested).toBe("software");
-    const [major, minor] = glVersion(context!.gl);
-    expect(major > 3 || (major === 3 && minor >= 2)).toBe(true);
+    if (sdl) {
+      const log = readFileSync(path.join(game.instances.client.instanceDir, "logs", "latest.log"), "utf8");
+      expect(log, "device = \"software\" must land on a software rasterizer").toMatch(/Using graphics device: llvmpipe/);
+    } else {
+      expect(context!.software, "device = \"software\" must land on a software rasterizer").toBe(true);
+      expect(context!.requested).toBe("software");
+      const [major, minor] = glVersion(context!.gl);
+      expect(major > 3 || (major === 3 && minor >= 2)).toBe(true);
+    }
 
     report.fps = await measureFps(client);
 

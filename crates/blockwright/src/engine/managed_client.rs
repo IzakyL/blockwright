@@ -18,6 +18,29 @@ pub(crate) struct ClientLaunchMetadata {
     pub game_args: Vec<String>,
 }
 
+/// Forge installs the client jar but leaves the inherited version JSON to the launcher.
+pub(crate) async fn ensure_vanilla_metadata(game_dir: &Path, minecraft: &str) -> Result<()> {
+    let path = game_dir
+        .join("versions")
+        .join(minecraft)
+        .join(format!("{minecraft}.json"));
+    if path.is_file() {
+        return Ok(());
+    }
+    let manifest =
+        crate::http::get_bytes("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+            .await?;
+    let metadata: Value = serde_json::from_slice(&manifest)?;
+    let url = metadata["versions"]
+        .as_array()
+        .context("missing Minecraft versions")?
+        .iter()
+        .find(|version| version["id"] == minecraft)
+        .and_then(|version| version["url"].as_str())
+        .with_context(|| format!("no Minecraft client metadata for {minecraft}"))?;
+    crate::http::download(url, &path).await
+}
+
 pub(crate) async fn ensure_client_libraries(game_dir: &Path, version_id: &str) -> Result<()> {
     let mut version_chain = Vec::new();
     collect_version_chain(game_dir, version_id, &mut version_chain)?;
@@ -333,6 +356,14 @@ fn append_launcher_argument(
 }
 
 fn replace_launcher_placeholders(arg: &str, replacements: &LauncherReplacements<'_>) -> String {
+    // 26.4 separates Java's native directory from LWJGL, JNA and Netty scratch
+    // space. This launcher extracts all native jars directly under natives_dir.
+    let arg = match arg {
+        "-Djava.library.path=${natives_directory}/java" => {
+            "-Djava.library.path=${natives_directory}"
+        }
+        other => other,
+    };
     arg.replace("${auth_player_name}", &replacements.account.username)
         .replace("${version_name}", replacements.version_name)
         .replace(
@@ -646,6 +677,19 @@ mod tests {
             version_name: "1.21.11",
             asset_index: "26",
             account,
+        }
+    }
+
+    #[test]
+    fn native_search_matches_the_extraction_directory_on_both_launcher_layouts() {
+        let account = ClientAccountConfig::default();
+        let replacements = replacements_for(&account);
+        for suffix in ["", "/java"] {
+            let arg = format!("-Djava.library.path=${{natives_directory}}{suffix}");
+            assert_eq!(
+                replace_launcher_placeholders(&arg, &replacements),
+                format!("-Djava.library.path={}", replacements.natives_dir.display())
+            );
         }
     }
 

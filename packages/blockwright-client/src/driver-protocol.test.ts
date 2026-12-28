@@ -122,6 +122,7 @@ test("timeout resolution: an explicit budget wins, launch and close are unbounde
   assert.equal(resolveRequestTimeoutMs("ping", { timeoutMs: 5 }, 35_000), 5);
   assert.equal(resolveRequestTimeoutMs("ping", { timeoutMs: null }, 35_000), null);
   assert.equal(resolveRequestTimeoutMs("game.connect", {}, 35_000), 35_000);
+  assert.equal(resolveRequestTimeoutMs("fabric.launch", {}, 35_000), null);
   assert.equal(resolveRequestTimeoutMs("neoforge.launch", {}, 35_000), null);
   assert.equal(resolveRequestTimeoutMs("lifecycle.close", {}, 35_000), null);
   assert.equal(resolveRequestTimeoutMs("neoforge.launch", { timeoutMs: 7 }, 35_000), 7);
