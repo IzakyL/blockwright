@@ -21,6 +21,7 @@
     "MouseDispatchMixin",
     "RenderSystemMixin",
     "RenderTypeMixin",
+    "ServerNameResolverMixin",
     "ToastComponentMixin",
     "WindowMixin"
   ],

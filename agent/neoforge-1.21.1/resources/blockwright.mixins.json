@@ -19,6 +19,7 @@
     "LoadingErrorScreenMixin",
     "RenderSystemMixin",
     "RenderTypeMixin",
+    "ServerNameResolverMixin",
     "ToastComponentMixin",
     "WindowMixin"
   ],

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Join servers on this machine without downloading Mojang's list of blocked servers first. A client
+  no longer waits on the connecting screen when Mojang's services accept a connection but do not
+  answer. The list still applies to every other address.
+
 ## 0.2.0 — 2026-12-28
 
 - Add preview agents for Fabric 1.20.1, 1.21.1, 1.21.11 and

@@ -40,7 +40,7 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/linux-report.json
         run: |
-          npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts \
+          npm run test:live -- coverage.spec.ts lifecycle.spec.ts offscreen.spec.ts test-fixtures.spec.ts unanswered-mojang.spec.ts \
             --workers=1 --reporter=line,json --output test-results/neoforge
       - name: Check Forge ticks, reflection, input, rendering, sound and cinema
         env:
@@ -51,7 +51,7 @@ jobs:
           export BW_FORGE_CONFIG="$PWD/live/blockwright-forge.toml"
           npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts \
             minecraft-client.spec.ts minecraft-media.spec.ts free-camera.spec.ts render-capture.spec.ts \
-            sound.spec.ts cinema.spec.ts --workers=1 --reporter=line,json --output test-results/forge
+            sound.spec.ts cinema.spec.ts unanswered-mojang.spec.ts --workers=1 --reporter=line,json --output test-results/forge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -104,7 +104,7 @@ jobs:
         run: |
           export PATH="$JAVA_HOME_${{ matrix.java }}_X64/bin:$PATH"
           npm run test:live -- offscreen.spec.ts forge.spec.ts forge-tick.spec.ts minecraft-core.spec.ts minecraft-world.spec.ts \
-            minecraft-client.spec.ts minecraft-media.spec.ts --workers=1 --reporter=line,json --output=test-results/preview
+            minecraft-client.spec.ts minecraft-media.spec.ts unanswered-mojang.spec.ts --workers=1 --reporter=line,json --output=test-results/preview
       - uses: actions/upload-artifact@v4
         if: always()
         with:

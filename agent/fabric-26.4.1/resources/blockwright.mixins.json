@@ -18,6 +18,7 @@
     "MinecraftFrameMixin",
     "MouseDispatchMixin",
     "RenderTypeMixin",
+    "ServerNameResolverMixin",
     "ToastComponentMixin",
     "VulkanBackendMixin",
     "VulkanDeviceMixin",
