@@ -71,9 +71,10 @@ jobs:
           distribution: temurin
           java-version: |
             17
+            25
             21
       - uses: gradle/actions/setup-gradle@v4
-      - run: npm run build:agents
+      - run: npm run build:agents -- --all
       - uses: actions/upload-artifact@v4
         with:
           name: canonical-agents

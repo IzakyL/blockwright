@@ -99,8 +99,8 @@ export function validateArtifact(directory, expected) {
   return manifest;
 }
 
-// Release builds keep the qualified baseline. Additional targets can be built
-// independently so testing one platform never requires every game's toolchain.
+// Releases include every agent (build-agents.mjs --all). Development builds can pick
+// targets so testing one platform never requires every game's toolchain.
 export const extraAgents = {
   'fabric-1.20.1': 'agent/fabric-1.20.1',
   'fabric-1.21.1': 'agent/fabric-1.21.1',

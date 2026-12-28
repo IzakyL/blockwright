@@ -6,7 +6,8 @@ snippets inside the game. Playwright fixtures provide repeatable tests; the MCP
 server exposes the same workflow to compatible assistants.
 
 The published baseline is **Linux x64, Minecraft 1.21.1, NeoForge 21.1.233 and JDK 21**.
-Development builds also include a [Forge 1.20.1 preview](#forge-1201-preview) for JDK 17.
+The packages also include [previews](#preview-targets) for Forge 1.20.1, Fabric 1.20.1, 1.21.1, 1.21.11
+and 26.4.1, and NeoForge 26.1.2 on Linux.
 The npm packages are ESM. The native release baseline is Ubuntu 24.04 (glibc 2.39,
 OpenSSL 3); other distributions, musl/Alpine, ARM, macOS and Windows are not in the
 supported release matrix. See [environment setup](docs/environment.md).
@@ -26,16 +27,16 @@ published release support matrix yet.
 | `@izakyl/blockwright-mcp` | MCP stdio server and `blockwright-mcp` command |
 | `@izakyl/blockwright-cinema` | Camera paths, time curves and frame-stepped timelapse capture |
 
-## Development targets
+## Preview targets
 
-[Build the extra agents](CONTRIBUTING.md#versioned-development-agents) to test Fabric
-1.20.1, 1.21.1, 1.21.11 and 26.4.1 or NeoForge 26.1.2. Select the loader in
+Besides [Forge 1.20.1](#forge-1201-preview), the packages include agents for Fabric
+1.20.1, 1.21.1, 1.21.11 and 26.4.1 and NeoForge 26.1.2. Select the loader in
 the SDK or MCP and the Minecraft version in the matching configuration section.
 See the [Fabric profiles](live/blockwright-fabric.toml) and [NeoForge profiles](live/blockwright.toml).
 Use JDK 17 for 1.20.1, JDK 21 for 1.21.x and JDK 25 for 26.x.
 The 26.4.1 client needs Vulkan. Use separate worlds for each version.
 
-The development SDK exposes `screen.waitForResourceReload(client)` to wait for
+The SDK exposes `screen.waitForResourceReload(client)` to wait for
 pending resource work and the loading overlay to clear. It checks each rendered
 frame and returns when the client has no queued reload or loading overlay.
 It does not trigger a reload. The default timeout is 180 seconds.
@@ -94,7 +95,7 @@ and closes both afterwards. Ticks start frozen for deterministic tests; use
 
 ## Forge 1.20.1 preview
 
-Development builds also support Forge 47.4.10 on Linux x64. Install a JDK 17
+The packages also support Forge 47.4.10 on Linux x64. Install a JDK 17
 and use a separate configuration file. Start with the quick start above, replace
 every `neoforge` table name with `forge`, and set `minecraft_version = "1.20.1"`
 and `loader_version = "47.4.10"`. Set `[forge.java] runtime` to the JDK 17
